@@ -359,6 +359,64 @@ impl ConnectionFormView {
                     ));
                 }
             }
+            NewConnectionSelect::Bastion => {
+                let selected_bastion_id = self
+                    .connection_form_state(cx)
+                    .form
+                    .as_ref()
+                    .and_then(|form| form.bastion_profile_id.as_deref());
+                popup = popup.child(select_option_action(
+                    select_option(
+                        &self.tokens,
+                        self.i18n.t("ssh.form.bastion_none"),
+                        selected_bastion_id.is_none(),
+                    ),
+                    false,
+                    false,
+                    cx.listener(|this, _event, _window, cx| {
+                        this.close_new_connection_select(cx);
+                        this.update_connection_form_state(cx, |state| {
+                            if let Some(form) = state.form.as_mut() {
+                                form.bastion_profile_id = None;
+                            }
+                        });
+                        cx.stop_propagation();
+                        cx.notify();
+                    }),
+                ));
+                for bastion in self.environment.bastions.clone() {
+                    let selected = selected_bastion_id == Some(bastion.id.as_str());
+                    let bastion_id = bastion.id.clone();
+                    let label = format!(
+                        "{} · {}@{}:{}",
+                        bastion.name, bastion.username, bastion.host, bastion.port
+                    );
+                    popup = popup.child(select_option_action(
+                        select_option(&self.tokens, label, selected),
+                        false,
+                        false,
+                        cx.listener(move |this, _event, _window, cx| {
+                            this.close_new_connection_select(cx);
+                            this.update_connection_form_state(cx, |state| {
+                                if let Some(form) = state.form.as_mut() {
+                                    form.bastion_profile_id = Some(bastion_id.clone());
+                                }
+                            });
+                            cx.stop_propagation();
+                            cx.notify();
+                        }),
+                    ));
+                }
+                if self.environment.bastions.is_empty() {
+                    popup = popup.child(
+                        div()
+                            .p_2()
+                            .text_size(px(self.tokens.metrics.ui_text_sm))
+                            .text_color(rgb(self.tokens.ui.text_muted))
+                            .child(self.i18n.t("ssh.form.bastion_hint")),
+                    );
+                }
+            }
             NewConnectionSelect::KeyAuthSource
             | NewConnectionSelect::StandaloneSftpSecondaryKeyAuthSource
             | NewConnectionSelect::JumpKeyAuthSource => {

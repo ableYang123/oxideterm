@@ -124,6 +124,7 @@ impl SettingsSectionLayout<'_> {
                 }
                 store.connections().len().hash(hasher);
                 store.managed_ssh_keys().len().hash(hasher);
+                store.bastion_profiles().len().hash(hasher);
                 state.managed_key_status().is_some().hash(hasher);
                 if section == Some(SettingsSectionId::ConnectionsImporters) {
                     // Importer state only changes the importer card. Invalidating

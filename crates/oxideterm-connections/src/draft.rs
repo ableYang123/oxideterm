@@ -4,8 +4,8 @@ use anyhow::Result;
 use chrono::Utc;
 
 use crate::{
-    ConnectionOptions, ConnectionTerminalOptions, SaveConnectionRequest, SavedAuth,
-    SavedConnection, SavedProxyHop, SavedUpstreamProxyPolicy, SecretString,
+    BastionConnectionMode, ConnectionOptions, ConnectionTerminalOptions, SaveConnectionRequest,
+    SavedAuth, SavedConnection, SavedProxyHop, SavedUpstreamProxyPolicy, SecretString,
     SshAlgorithmPreferences, SshConfigHost,
     ssh_keys::{
         DefaultPrivateKeyStatus, default_private_key_paths_in_ssh_dir, default_private_key_status,
@@ -111,6 +111,10 @@ pub struct ProxyHopDraft {
 #[derive(Clone, Debug)]
 pub struct ConnectionDraft {
     pub totp_credential_id: Option<String>,
+    /// Bastion appliance that fronts this connection.
+    pub bastion_profile_id: Option<String>,
+    /// How the connection reaches its target through the bastion.
+    pub bastion_mode: BastionConnectionMode,
     pub name: String,
     pub host: String,
     pub port: String,
@@ -288,6 +292,8 @@ pub fn save_request_from_draft(
         pre_connect_command: (!draft.pre_connect_command.trim().is_empty())
             .then(|| draft.pre_connect_command.trim().to_string()),
         totp_credential_id: draft.totp_credential_id,
+        bastion_profile_id: draft.bastion_profile_id,
+        bastion_mode: draft.bastion_mode,
         id,
         name: draft.name.trim().to_string(),
         group: Some(draft.group.trim().to_string()),
@@ -742,6 +748,8 @@ mod tests {
     fn proxy_hop_two_factor_is_saved_as_keyboard_interactive() {
         let draft = ConnectionDraft {
             totp_credential_id: None,
+            bastion_profile_id: None,
+            bastion_mode: BastionConnectionMode::default(),
             name: "Home".to_string(),
             host: "target.example.com".to_string(),
             port: "22".to_string(),

@@ -13,6 +13,24 @@ enum PasswordFallbackOutcome {
     Authenticated { password_confirmed: bool },
 }
 
+/// Decides whether a rejected password attempt may be retried through
+/// keyboard-interactive.
+///
+/// The server's remaining-method list is a hint, not a verdict: bastions and
+/// appliances keep advertising `password` while only honoring it through
+/// keyboard-interactive, so the fallback is gated on keyboard-interactive being
+/// offered rather than on `password` having been withdrawn.
+fn should_try_password_keyboard_interactive(result: &client::AuthResult) -> bool {
+    let client::AuthResult::Failure {
+        partial_success: false,
+        remaining_methods,
+    } = result
+    else {
+        return false;
+    };
+    remaining_methods.contains(&MethodKind::KeyboardInteractive)
+}
+
 async fn try_password_as_keyboard_interactive(
     handle: &mut client::Handle<NativeClientHandler>,
     config: &SshConfig,
@@ -21,16 +39,7 @@ async fn try_password_as_keyboard_interactive(
     prompt_handler: Option<&dyn SshPromptHandler>,
     audit: &mut AuthenticationAudit,
 ) -> Result<PasswordFallbackOutcome, SshTransportError> {
-    let client::AuthResult::Failure {
-        partial_success: false,
-        remaining_methods,
-    } = password_result
-    else {
-        return Ok(PasswordFallbackOutcome::NotAuthenticated);
-    };
-    if !remaining_methods.contains(&MethodKind::KeyboardInteractive)
-        || remaining_methods.contains(&MethodKind::Password)
-    {
+    if !should_try_password_keyboard_interactive(password_result) {
         return Ok(PasswordFallbackOutcome::NotAuthenticated);
     }
     tracing::debug!("SSH attempting password-as-keyboard-interactive fallback");
@@ -943,4 +952,56 @@ async fn connect_agent_stream(
 #[cfg(not(any(unix, windows)))]
 async fn connect_agent_stream(_endpoint: Option<&SshAgentEndpoint>) -> Result<(), String> {
     Err("SSH agent forwarding is not supported on this platform".to_string())
+}
+
+#[cfg(test)]
+mod password_keyboard_interactive_fallback_tests {
+    use super::*;
+    use russh::MethodSet;
+
+    fn failure(methods: &[MethodKind], partial_success: bool) -> client::AuthResult {
+        client::AuthResult::Failure {
+            remaining_methods: MethodSet::from(methods),
+            partial_success,
+        }
+    }
+
+    #[test]
+    fn password_fallback_runs_while_password_is_still_advertised() {
+        // Bastions and appliances keep advertising `password` while honoring it
+        // only through keyboard-interactive, so the fallback must still run.
+        assert!(should_try_password_keyboard_interactive(&failure(
+            &[
+                MethodKind::PublicKey,
+                MethodKind::Password,
+                MethodKind::KeyboardInteractive,
+            ],
+            false,
+        )));
+    }
+
+    #[test]
+    fn password_fallback_is_skipped_without_keyboard_interactive() {
+        assert!(!should_try_password_keyboard_interactive(&failure(
+            &[MethodKind::PublicKey, MethodKind::Password],
+            false,
+        )));
+    }
+
+    #[test]
+    fn password_fallback_is_skipped_after_partial_success() {
+        // A partial success means another method already succeeded and only a
+        // second factor is outstanding, so the password must not be replayed.
+        assert!(!should_try_password_keyboard_interactive(&failure(
+            &[MethodKind::KeyboardInteractive],
+            true,
+        )));
+    }
+
+    #[test]
+    fn password_fallback_is_skipped_after_success() {
+        assert!(!should_try_password_keyboard_interactive(
+            &client::AuthResult::Success
+        ));
+    }
 }

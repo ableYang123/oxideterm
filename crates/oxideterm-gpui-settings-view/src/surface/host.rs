@@ -302,6 +302,7 @@ impl<'a> SettingsPageFrame<'a> {
                 SettingsPageData::Connections(host.connections(), host.footer_focus())
             }
             ConnectionsKnownHosts => SettingsPageData::KnownHosts,
+            ConnectionsBastion => SettingsPageData::Bastion(host.connections()),
             SshLoginCredentials | PrivilegeCredentials | PrivilegeTotp => {
                 SettingsPageData::Credentials(host.connections())
             }

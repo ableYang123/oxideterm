@@ -52,12 +52,14 @@ pub use ssh_config_sync::{
     SshConfigSyncOutcome, SshConfigSyncService, sync_ssh_config_path_into_store,
 };
 pub use ssh_keys::{SshKeyInfo, list_available_ssh_keys};
+pub use store::bastion_login_string;
 pub use store::{
     ApplySavedConnectionsSyncOutcome, ApplySavedConnectionsSyncSnapshotResult, AuthType,
-    BLE_ATT_MTU_MAX, BLE_ATT_MTU_MIN, BleProfile, BleProfilesSyncSnapshot,
-    CLEARED_PROFILE_CREDENTIAL_KIND, CONFIG_VERSION, ConnectionCredentialSlot, ConnectionInfo,
-    ConnectionOptions, ConnectionSftpOnConnectPolicy, ConnectionStore, ConnectionStoreCheckpoint,
-    ConnectionStoreData, ConnectionTerminalBackspaceSequence, ConnectionTerminalBellPolicy,
+    BLE_ATT_MTU_MAX, BLE_ATT_MTU_MIN, BastionCharset, BastionConnectionMode, BastionProfile,
+    BastionTransport, BleProfile, BleProfilesSyncSnapshot, CLEARED_PROFILE_CREDENTIAL_KIND,
+    CONFIG_VERSION, ConnectionCredentialSlot, ConnectionInfo, ConnectionOptions,
+    ConnectionSftpOnConnectPolicy, ConnectionStore, ConnectionStoreCheckpoint, ConnectionStoreData,
+    ConnectionTerminalBackspaceSequence, ConnectionTerminalBellPolicy,
     ConnectionTerminalDeleteSequence, ConnectionTerminalEncoding, ConnectionTerminalOptions,
     ConnectionTerminalSessionLogPolicy, ConnectionX11ForwardingMode,
     ConnectionX11ForwardingOptions, ContainerProfile, ContainerProfilesSyncSnapshot,
@@ -72,8 +74,9 @@ pub use store::{
     PROFILE_CREDENTIAL_KIND, PluginConnectionProfile, PreparedProfileCredentials,
     PreparedSavedConnectionsSync, PrivilegeCredentialSyncRecord, PrivilegePromptType,
     PrivilegeResponseMode, ProfileCredentialRestoreSummary, ProxyHopInfo, RemoteDesktopProfile,
-    RemoteDesktopProfilesSyncSnapshot, ResolvedConnectionConfiguration, SaveBleProfileRequest,
-    SaveConnectionRequest, SaveConnectionWithSftpPolicy, SaveContainerProfileRequest,
+    RemoteDesktopProfilesSyncSnapshot, ResolvedConnectionConfiguration, SaveBastionProfileRequest,
+    SaveBleProfileRequest, SaveConnectionRequest, SaveConnectionWithSftpPolicy,
+    SaveContainerProfileRequest,
     SaveFtpProfileRequest, SaveLocalTerminalProfileRequest, SaveMoshProfileRequest,
     SavePrivilegeCredentialRequest, SaveRemoteDesktopProfileRequest, SaveSerialProfileRequest,
     SaveStandaloneSftpProfileRequest, SaveTelnetProfileRequest, SavedAuth, SavedConnection,

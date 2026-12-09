@@ -38,6 +38,8 @@ pub mod app_lock_page;
 #[cfg(not(target_family = "wasm"))]
 pub mod background_page;
 #[cfg(not(target_family = "wasm"))]
+pub mod bastion_page;
+#[cfg(not(target_family = "wasm"))]
 pub mod cli_companion;
 #[cfg(not(target_family = "wasm"))]
 pub mod command_specs;

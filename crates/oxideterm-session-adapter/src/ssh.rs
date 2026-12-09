@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use oxideterm_connections::{
-    ConnectionStore, ConnectionX11ForwardingMode, ConnectionX11ForwardingOptions, SSH_CONFIG_TAG,
-    SSH_PROXY_COMMAND_TAG, SavedAuth, SavedConnection, SavedConnectionRuntimeSecrets,
-    SavedStandaloneSftpEndpointRuntimeSecrets, SavedStandaloneSftpProfileRuntimeSecrets,
-    SavedUpstreamProxyAuth, SavedUpstreamProxyPolicy, SecretString, StandaloneSftpEndpoint,
-    StandaloneSftpProfile, resolve_proxy_command, resolve_ssh_config_alias,
+    BastionConnectionMode, BastionTransport, ConnectionStore, ConnectionX11ForwardingMode,
+    ConnectionX11ForwardingOptions, SSH_CONFIG_TAG, SSH_PROXY_COMMAND_TAG, SavedAuth,
+    SavedConnection, SavedConnectionRuntimeSecrets, SavedStandaloneSftpEndpointRuntimeSecrets,
+    SavedStandaloneSftpProfileRuntimeSecrets, SavedUpstreamProxyAuth, SavedUpstreamProxyPolicy,
+    SecretString, StandaloneSftpEndpoint, StandaloneSftpProfile, bastion_login_string,
+    resolve_proxy_command, resolve_ssh_config_alias,
 };
 use oxideterm_settings::PersistedSettings;
 use oxideterm_ssh::{
-    AuthMethod, ProxyCommandConfig, ProxyHopConfig, SshConfig, UpstreamProxyAuth,
-    UpstreamProxyConfig, UpstreamProxyProtocol, X11ForwardPolicy,
+    AuthMethod, ProxyCommandConfig, ProxyHopConfig, ShellLoginCredentials, SshConfig,
+    UpstreamProxyAuth, UpstreamProxyConfig, UpstreamProxyProtocol, X11ForwardPolicy,
 };
 
 use crate::{auth_method_from_saved_auth, upstream_proxy_config_from_saved_policy};
@@ -47,7 +48,10 @@ pub fn ssh_config_from_saved_connection_with_auth(
         // instead of silently turning into a direct connection.
         upstream_proxy_config_from_saved_policy(store, settings, &conn.upstream_proxy).ok()?
     };
-    let config = SshConfig {
+    // Resolve the bastion responder before the literal consumes `auth`.
+    let shell_login = shell_login_from_saved_connection(store, conn, &auth);
+    let bastion_sftp_login = bastion_sftp_login_from_saved_connection(store, conn, &auth);
+    let mut config = SshConfig {
         totp: store.totp_binding(conn.options.totp_credential_id.as_deref()),
         host: conn.host.clone(),
         port: conn.port,
@@ -79,8 +83,17 @@ pub fn ssh_config_from_saved_connection_with_auth(
         post_connect_command: conn.post_connect_command().map(ToOwned::to_owned),
         default_project_directory: conn.default_project_directory().map(ToOwned::to_owned),
         pre_connect_command: conn.options.pre_connect_command.clone(),
+        shell_login,
+        bastion_sftp_login,
         ..SshConfig::default()
     };
+    // A bastion fronts the target, so the SSH handshake happens with the
+    // appliance while the target account is answered on its terminal. A
+    // selected bastion that cannot be resolved stops materialization rather
+    // than dialing the target directly.
+    if !apply_bastion_endpoint(store, conn, &mut config) {
+        return None;
+    }
     Some(config.bind_shared_login_route(store, conn))
 }
 
@@ -151,7 +164,10 @@ pub fn ssh_config_from_saved_connection_with_runtime_secrets(
             runtime_secrets.upstream_proxy.take(),
         )?
     };
-    let config = SshConfig {
+    // Resolve the bastion responder before the literal consumes `auth`.
+    let shell_login = shell_login_from_saved_connection(store, conn, &auth);
+    let bastion_sftp_login = bastion_sftp_login_from_saved_connection(store, conn, &auth);
+    let mut config = SshConfig {
         totp: store.totp_binding(conn.options.totp_credential_id.as_deref()),
         host: conn.host.clone(),
         port: conn.port,
@@ -183,8 +199,17 @@ pub fn ssh_config_from_saved_connection_with_runtime_secrets(
         post_connect_command: conn.post_connect_command().map(ToOwned::to_owned),
         default_project_directory: conn.default_project_directory().map(ToOwned::to_owned),
         pre_connect_command: conn.options.pre_connect_command.clone(),
+        shell_login,
+        bastion_sftp_login,
         ..SshConfig::default()
     };
+    // A bastion fronts the target, so the SSH handshake happens with the
+    // appliance while the target account is answered on its terminal. A
+    // selected bastion that cannot be resolved stops materialization rather
+    // than dialing the target directly.
+    if !apply_bastion_endpoint(store, conn, &mut config) {
+        return None;
+    }
     Some(config.bind_shared_login_route(store, conn))
 }
 
@@ -335,6 +360,150 @@ pub fn ssh_config_from_standalone_sftp_endpoint_with_runtime_secrets(
         strict_host_key_checking: true,
         ..SshConfig::default()
     })
+}
+
+/// Resolves the credentials a bastion appliance asks for inside the shell
+/// channel.
+///
+/// The appliance validates the account against its own portal first and the
+/// target device asks again afterwards, so the exchange needs two secrets: the
+/// appliance's own password and the target connection's password.
+///
+/// The menu mode asks for nothing: the appliance shows its own selection list
+/// and the user picks the target, so no responder may be armed.
+pub fn shell_login_from_saved_connection(
+    store: &ConnectionStore,
+    conn: &SavedConnection,
+    auth: &AuthMethod,
+) -> Option<ShellLoginCredentials> {
+    let bastion_id = conn.options.bastion_profile_id.as_deref()?;
+    if conn.options.bastion_mode == BastionConnectionMode::Menu {
+        return None;
+    }
+    let appliance_password = store
+        .get_bastion_password(bastion_id)
+        .ok()
+        .flatten()
+        .map(|password| password.into_zeroizing())?;
+    let AuthMethod::Password { password, .. } = auth else {
+        return None;
+    };
+    if password.is_empty() {
+        return None;
+    }
+    Some(ShellLoginCredentials {
+        username: conn.username.clone(),
+        appliance_password,
+        password: password.clone(),
+    })
+}
+
+/// Builds the file-transfer handshake a bastion appliance expects.
+///
+/// The appliance serves a virtual tree of the resources it fronts and only
+/// switches to the requested target once the caller hands over the account.
+fn bastion_sftp_login_from_saved_connection(
+    store: &ConnectionStore,
+    conn: &SavedConnection,
+    auth: &AuthMethod,
+) -> Option<oxideterm_sftp::bastion::BastionSftpLogin> {
+    let bastion_id = conn.options.bastion_profile_id.as_deref()?;
+    // The menu mode never reaches a target, so there is nothing to transfer to.
+    if conn.options.bastion_mode == BastionConnectionMode::Menu {
+        return None;
+    }
+    let bastion = store.get_bastion_profile(bastion_id)?;
+    let AuthMethod::Password { password, .. } = auth else {
+        return None;
+    };
+    if password.is_empty() {
+        return None;
+    }
+    Some(oxideterm_sftp::bastion::BastionSftpLogin {
+        resource_id: conn.host.clone(),
+        charset_directory: bastion.charset.directory().to_string(),
+        username: conn.username.clone(),
+        password: password.clone(),
+    })
+}
+
+/// The SSH endpoint a bastion fronts, together with the appliance's own
+/// credentials.
+///
+/// A bastion appliance is not a TCP tunnel: the SSH handshake terminates on the
+/// appliance itself, so the transport must dial the appliance and authenticate
+/// as the appliance's account before the target account is asked for on the
+/// terminal.
+///
+/// The account the appliance expects is the login string it builds from the
+/// profile's prefix, the charset and the resource id the user typed into the
+/// connection's address field.
+///
+/// Returns `None` when the connection selects no bastion. A selected bastion
+/// that cannot be resolved is an error rather than a fallback, because
+/// continuing would dial the target directly and bypass the appliance.
+fn bastion_endpoint_from_saved_connection(
+    store: &ConnectionStore,
+    conn: &SavedConnection,
+) -> Result<Option<(String, u16, String, AuthMethod, bool)>, BastionError> {
+    let Some(bastion_id) = conn.options.bastion_profile_id.as_deref() else {
+        return Ok(None);
+    };
+    let Some(bastion) = store.get_bastion_profile(bastion_id) else {
+        return Err(BastionError::MissingProfile);
+    };
+    let password = store
+        .get_bastion_password(bastion_id)
+        .map_err(|_| BastionError::MissingPassword)?
+        .ok_or(BastionError::MissingPassword)?;
+    let login_string = bastion_login_string(
+        &bastion.login_prefix,
+        bastion.charset,
+        &conn.host,
+        BastionTransport::Ssh,
+        conn.options.bastion_mode,
+    );
+    Ok(Some((
+        bastion.host.clone(),
+        bastion.port,
+        login_string,
+        AuthMethod::password_secret(password.into_zeroizing()),
+        // The appliance's own algorithm policy governs the handshake, because the
+        // handshake terminates on the appliance rather than on the target.
+        bastion.legacy_ssh_compatibility,
+    )))
+}
+
+/// Why a selected bastion could not be materialized.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BastionError {
+    /// The saved connection points at a profile the store no longer holds.
+    MissingProfile,
+    /// The appliance secret is absent from the OS keychain.
+    MissingPassword,
+}
+
+/// Redirects the SSH endpoint to the bastion appliance when one is selected.
+///
+/// Returns `false` when a selected bastion could not be resolved, so the
+/// caller can stop instead of connecting to the target directly.
+fn apply_bastion_endpoint(
+    store: &ConnectionStore,
+    conn: &SavedConnection,
+    config: &mut SshConfig,
+) -> bool {
+    match bastion_endpoint_from_saved_connection(store, conn) {
+        Ok(None) => true,
+        Ok(Some((host, port, username, auth, legacy_ssh_compatibility))) => {
+            config.host = host;
+            config.port = port;
+            config.username = username;
+            config.auth = auth;
+            config.legacy_ssh_compatibility = legacy_ssh_compatibility;
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 fn x11_forward_policy(options: ConnectionX11ForwardingOptions) -> Option<X11ForwardPolicy> {

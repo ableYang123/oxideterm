@@ -332,6 +332,13 @@ impl WorkspaceApp {
             | SettingsInput::LocalPrivilegeHostPatterns
             | SettingsInput::LocalPrivilegeSecondFactorPatterns
             | SettingsInput::LocalPrivilegeSecondFactorUserHint => {}
+            SettingsInput::BastionName
+            | SettingsInput::BastionHost
+            | SettingsInput::BastionPort
+            | SettingsInput::BastionUsername
+            | SettingsInput::BastionPassword
+            | SettingsInput::BastionGroup
+            | SettingsInput::BastionNotes => {}
             SettingsInput::NetworkProxyPassword
             | SettingsInput::NetworkProxyTestHost
             | SettingsInput::NetworkProxyTestPort => {}

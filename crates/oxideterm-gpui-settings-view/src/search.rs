@@ -608,6 +608,22 @@ fn settings_search_specs(host: SettingsHost) -> Vec<SettingsSearchEntrySpec> {
             ],
         ),
         settings_search_entry(
+            SettingsTab::Connections,
+            SettingsSectionId::ConnectionsBastion,
+            "settings_view.bastion.title",
+            &[
+                "settings_view.bastion.description",
+                "settings_view.bastion.name",
+                "settings_view.bastion.host",
+                "settings_view.bastion.port",
+                "settings_view.bastion.username",
+                "settings_view.bastion.password",
+                "settings_view.bastion.group",
+                "settings_view.bastion.notes",
+                "settings_view.bastion.legacy_ssh_compatibility",
+            ],
+        ),
+        settings_search_entry(
             SettingsTab::Privilege,
             SettingsSectionId::SshLoginCredentials,
             "settings_view.ssh_login.title",

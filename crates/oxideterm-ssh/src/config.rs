@@ -182,6 +182,16 @@ pub struct SshConfig {
     /// True only while a caller already ran that command for this attempt.
     #[serde(skip)]
     pub pre_connect_completed: bool,
+    /// Credentials a bastion appliance asks for inside the shell channel after
+    /// the SSH handshake completed. Never persisted with a saved profile.
+    #[serde(skip)]
+    pub shell_login: Option<crate::ShellLoginCredentials>,
+    /// Credentials a bastion appliance asks for over its file-transfer channel.
+    ///
+    /// The appliance serves a virtual tree of the resources it fronts and only
+    /// switches to the target once the caller hands over the account.
+    #[serde(skip)]
+    pub bastion_sftp_login: Option<oxideterm_sftp::bastion::BastionSftpLogin>,
 }
 
 impl fmt::Debug for SshConfig {
@@ -240,6 +250,7 @@ impl fmt::Debug for SshConfig {
                 "pre_connect_command_configured",
                 &self.pre_connect_command.is_some(),
             )
+            .field("shell_login_configured", &self.shell_login.is_some())
             .finish()
     }
 }
@@ -462,6 +473,9 @@ impl SshConfig {
     /// Runtime authentication material must never enter plain persisted snapshots.
     pub fn has_runtime_auth_secret(&self) -> bool {
         self.auth.has_runtime_secret()
+            // The bastion responder carries the target password for the
+            // appliance's in-shell prompt, so it is runtime secret material.
+            || self.shell_login.is_some()
             || self
                 .proxy_chain
                 .as_ref()
@@ -723,6 +737,8 @@ impl Default for SshConfig {
             default_project_directory: None,
             pre_connect_command: None,
             pre_connect_completed: false,
+            shell_login: None,
+            bastion_sftp_login: None,
         }
     }
 }

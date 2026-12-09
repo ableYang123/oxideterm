@@ -312,6 +312,7 @@ impl SettingsSurfaceHost for WorkspaceApp {
                 self.handle_connection_page_request(request, cx)
             }
             SettingsPageAction::Credential(request) => self.handle_credential_request(request, cx),
+            SettingsPageAction::Bastion(request) => self.handle_bastion_request(request, cx),
             SettingsPageAction::Proxy(request) => self.handle_proxy_request(request, cx),
             SettingsPageAction::Help(request) => self.handle_help_request(request, cx),
             SettingsPageAction::Appearance(request) => self.handle_appearance_request(request, cx),

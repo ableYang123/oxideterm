@@ -46,6 +46,7 @@ use crate::form_model::{
     ConnectionTerminalEncoding, ConnectionX11ForwardingMode, MoshIpFamily, MoshPredictionMode,
     SavedUpstreamProxyProtocol, StandaloneSftpTransferMode,
 };
+use oxideterm_connections::BastionConnectionMode;
 use oxideterm_gpui_settings_view::{
     components::ssh_auth::{ssh_agent_status, ssh_two_factor_hints},
     terminal_backspace_sequence_label, terminal_delete_sequence_label, terminal_encoding_label,
@@ -172,6 +173,19 @@ pub struct FormCredentialOption {
     pub name: String,
 }
 
+/// A bastion appliance the connection form can route through.
+///
+/// Only the non-secret coordinates are exposed to the form; the appliance
+/// password stays in the OS keychain.
+#[derive(Clone)]
+pub struct FormBastionInfo {
+    pub id: String,
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+}
+
 #[derive(Clone, Copy)]
 pub struct BrowserConnectionCapabilities {
     pub simulated_profiles: bool,
@@ -199,6 +213,8 @@ pub struct ConnectionFormEnvironment {
     pub login_credentials: Vec<FormCredentialOption>,
     pub totp: Vec<FormCredentialOption>,
     pub keys: Vec<ManagedSshKeyInfo>,
+    /// Bastion appliances that can front an SSH connection.
+    pub bastions: Vec<FormBastionInfo>,
     pub node_titles: HashMap<NodeId, String>,
     pub tunnel: Option<TunnelFormEnvironment>,
     pub terminal: oxideterm_settings::TerminalSettings,
@@ -242,6 +258,17 @@ impl ConnectionFormEnvironment {
                 })
                 .collect(),
             keys: store.managed_ssh_keys(),
+            bastions: store
+                .bastion_profiles()
+                .iter()
+                .map(|profile| FormBastionInfo {
+                    id: profile.id.clone(),
+                    name: profile.name.clone(),
+                    host: profile.host.clone(),
+                    port: profile.port,
+                    username: profile.username.clone(),
+                })
+                .collect(),
             terminal: settings.terminal.clone(),
             ui_font: settings.appearance.ui_font_family.clone(),
             default_shell_id: settings.local_terminal.default_shell_id.clone(),

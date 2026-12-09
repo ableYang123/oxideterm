@@ -2,15 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use oxideterm_connections::{
-    ConnectionStore, ConnectionX11ForwardingMode, ConnectionX11ForwardingOptions, SavedAuth,
-    SavedProxyCommand, SavedUpstreamProxyProtocol, SecretString, first_available_default_key_path,
+BastionConnectionMode, BastionTransport, ConnectionStore, ConnectionX11ForwardingMode, ConnectionX11ForwardingOptions, SavedAuth, SavedProxyCommand, SavedUpstreamProxyProtocol, SecretString, bastion_login_string, first_available_default_key_path
 };
 use oxideterm_remote_desktop::RemoteDesktopProtocol;
 use oxideterm_session_adapter::{auth_method_from_saved_auth, proxy_command_from_value};
 use oxideterm_ssh::{
     AuthMethod, NativeSessionTreeConnectEndpoint, NodeId, NodeRouter, ProxyCommandConfig,
-    ProxyHopConfig, SshConfig, UpstreamProxyAuth, UpstreamProxyProtocol, X11ForwardPolicy,
-    X11ForwardTrust,
+    ProxyHopConfig, ShellLoginCredentials, SshConfig, UpstreamProxyAuth, UpstreamProxyProtocol,
+    X11ForwardPolicy, X11ForwardTrust,
 };
 
 pub fn runtime_proxy_hops_for_parent_path(
@@ -85,6 +84,114 @@ use crate::{
         identity_agent_selector,
     },
 };
+
+/// Resolves the credentials a bastion appliance asks for inside the shell
+/// channel.
+///
+/// The appliance validates the account against its own portal first and the
+/// target device asks again afterwards, so the exchange needs two secrets: the
+/// appliance's own password and the form's target password.
+///
+/// The menu mode asks for nothing: the appliance shows its own selection list
+/// and the user picks the target, so no responder may be armed.
+fn shell_login_from_form(
+    store: &ConnectionStore,
+    form: &NewConnectionForm,
+    auth: &AuthMethod,
+) -> Option<ShellLoginCredentials> {
+    let bastion_id = form.bastion_profile_id.as_deref()?;
+    if form.bastion_mode == BastionConnectionMode::Menu {
+        return None;
+    }
+    let appliance_password = store
+        .get_bastion_password(bastion_id)
+        .ok()
+        .flatten()
+        .map(|password| password.into_zeroizing())?;
+    let AuthMethod::Password { password, .. } = auth else {
+        return None;
+    };
+    if password.is_empty() {
+        return None;
+    }
+    Some(ShellLoginCredentials {
+        username: form.username.trim().to_string(),
+        appliance_password,
+        password: password.clone(),
+    })
+}
+
+/// Builds the file-transfer handshake a bastion appliance expects.
+///
+/// The appliance serves a virtual tree of the resources it fronts and only
+/// switches to the requested target once the caller hands over the account.
+fn bastion_sftp_login_from_form(
+    store: &ConnectionStore,
+    form: &NewConnectionForm,
+    auth: &AuthMethod,
+) -> Option<oxideterm_session_adapter::BastionSftpLogin> {
+    let bastion_id = form.bastion_profile_id.as_deref()?;
+    // The menu mode never reaches a target, so there is nothing to transfer to.
+    if form.bastion_mode == BastionConnectionMode::Menu {
+        return None;
+    }
+    let bastion = store.get_bastion_profile(bastion_id)?;
+    let AuthMethod::Password { password, .. } = auth else {
+        return None;
+    };
+    if password.is_empty() {
+        return None;
+    }
+    Some(oxideterm_session_adapter::BastionSftpLogin {
+        resource_id: form.host.trim().to_string(),
+        charset_directory: bastion.charset.directory().to_string(),
+        username: form.username.trim().to_string(),
+        password: password.clone(),
+    })
+}
+
+/// The SSH endpoint a bastion fronts, together with the appliance's own
+/// credentials.
+///
+/// A bastion appliance is not a TCP tunnel: the SSH handshake terminates on the
+/// appliance itself, so the transport must dial the appliance and authenticate
+/// as the appliance's account before the target account is asked for on the
+/// terminal.
+///
+/// A selected bastion that cannot be resolved is an error rather than a
+/// fallback, because continuing would dial the target directly and bypass the
+/// appliance.
+fn bastion_endpoint_from_form(
+    store: &ConnectionStore,
+    form: &NewConnectionForm,
+    i18n: &oxideterm_i18n::I18n,
+) -> Result<Option<(String, u16, String, AuthMethod, bool)>, String> {
+    let Some(bastion_id) = form.bastion_profile_id.as_deref() else {
+        return Ok(None);
+    };
+    let Some(bastion) = store.get_bastion_profile(bastion_id) else {
+        return Err(i18n.t("ssh.form.bastion_unavailable"));
+    };
+    let password = store
+        .get_bastion_password(bastion_id)
+        .map_err(|_| i18n.t("ssh.form.bastion_unavailable"))?
+        .ok_or_else(|| i18n.t("ssh.form.bastion_unavailable"))?;
+    Ok(Some((
+        bastion.host.clone(),
+        bastion.port,
+        bastion_login_string(
+            &bastion.login_prefix,
+            bastion.charset,
+            &form.host,
+            BastionTransport::Ssh,
+            form.bastion_mode,
+        ),
+        AuthMethod::password_secret(password.into_zeroizing()),
+        // The appliance's own algorithm policy governs the handshake, because
+        // the handshake terminates on the appliance rather than on the target.
+        bastion.legacy_ssh_compatibility,
+    )))
+}
 
 fn connection_x11_options(policy: Option<X11ForwardPolicy>) -> ConnectionX11ForwardingOptions {
     let Some(policy) = policy else {
@@ -271,6 +378,12 @@ pub fn build_ssh_config(
     } else {
         fallback_auth
     };
+    // Resolve the bastion responder before the literal consumes `auth`.
+    let shell_login = shell_login_from_form(store, form, &auth);
+    let bastion_sftp_login = bastion_sftp_login_from_form(store, form, &auth);
+    // A bastion appliance terminates the SSH handshake itself, so the transport
+    // dials the appliance and authenticates as the appliance's own account.
+    let bastion_endpoint = bastion_endpoint_from_form(store, form, i18n)?;
     let proxy_chain = if proxy_command.is_some() {
         None
     } else {
@@ -286,13 +399,30 @@ pub fn build_ssh_config(
         }
     });
     form.confirm_login_credential_endpoints();
+    let (config_host, config_port, config_username, config_auth, config_legacy) =
+        match bastion_endpoint {
+            Some((bastion_host, bastion_port, bastion_username, bastion_auth, bastion_legacy)) => (
+                bastion_host,
+                bastion_port,
+                bastion_username,
+                bastion_auth,
+                bastion_legacy,
+            ),
+            None => (
+                host.clone(),
+                port.unwrap_or(22),
+                username.clone(),
+                auth,
+                form.legacy_ssh_compatibility,
+            ),
+        };
     let config = SshConfig {
         discovery_origin,
         totp: store.totp_binding(form.totp_credential_id.as_deref()),
-        host: host.clone(),
-        port: port.unwrap_or(22),
-        username: username.clone(),
-        auth,
+        host: config_host,
+        port: config_port,
+        username: config_username,
+        auth: config_auth,
         timeout_secs: form.connect_timeout_seconds,
         keep_alive_interval_secs: form.keep_alive_interval_seconds,
         keep_alive_count_max: form.keep_alive_count_max,
@@ -300,7 +430,7 @@ pub fn build_ssh_config(
             && form.agent_forwarding,
         identity_agent: identity_agent_from_form(&form.identity_agent),
         agent_forwarding_socket: form.agent_forwarding_socket.clone(),
-        legacy_ssh_compatibility: form.legacy_ssh_compatibility,
+        legacy_ssh_compatibility: config_legacy,
         ssh_channel_strategy: form.ssh_channel_strategy,
         ssh_algorithms: form.ssh_algorithms.clone(),
         x11_forwarding: (!form.ssh_channel_strategy.requires_dedicated_consumers())
@@ -315,6 +445,8 @@ pub fn build_ssh_config(
         default_project_directory: form.normalized_project_directory(),
         pre_connect_command: (!form.pre_connect_command.trim().is_empty())
             .then(|| form.pre_connect_command.trim().to_string()),
+        shell_login,
+        bastion_sftp_login,
         ..SshConfig::default()
     };
     if !config.discovery_login_matches_source() {
@@ -1331,6 +1463,87 @@ mod runtime_save_tests {
         );
         assert_eq!(form.upstream_proxy_username, "proxy-user");
         assert_eq!(form.upstream_proxy_password, "proxy-secret");
+    }
+
+    #[test]
+    fn a_selected_bastion_fronts_the_form_endpoint_and_answers_the_target_prompt() {
+        let mut file = NamedTempFile::new().unwrap();
+        // The legacy inline value avoids invoking the operating system keychain.
+        file.write_all(
+            br#"{"connections":[],"groups":[],"bastion_profiles":[{"id":"bastion-1","name":"Bastion","host":"192.0.2.10","port":22,"username":"BASTION_ACCOUNT#UTF-8#477#SSH#","password_keychain_id":"bastion-1","legacy_ssh_compatibility":true,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]}"#,
+        )
+        .unwrap();
+        let mut store = ConnectionStore::load_read_only(file.path()).unwrap();
+        // The appliance secret is armed directly so the test never touches the
+        // operating system credential manager.
+        store
+            .set_bastion_password_secret("bastion-1", SecretString::from("bastion-secret"))
+            .unwrap();
+
+        let mut form = NewConnectionForm::default();
+        form.port = "22".into();
+        form.auth_tab = SshAuthTab::Password;
+        // The address field names the resource the appliance fronts.
+        form.host = "477".into();
+        form.username = "root".into();
+        form.password = "target-secret".into();
+        form.bastion_profile_id = Some("bastion-1".into());
+
+        let (config, _) = build_ssh_config(
+            &mut form,
+            &store,
+            &Default::default(),
+            &Default::default(),
+            RuntimeSecretHandoff::Move,
+        )
+        .unwrap();
+
+        // The handshake must reach the appliance, not the target behind it.
+        assert_eq!(config.host, "192.0.2.10");
+        assert_eq!(config.port, 22);
+        assert_eq!(config.username, "BASTION_ACCOUNT#UTF-8#477#SSH#");
+        assert!(config.legacy_ssh_compatibility);
+        match &config.auth {
+            AuthMethod::Password { password, .. } => {
+                assert_eq!(password.as_str(), "bastion-secret");
+            }
+            other => panic!("expected password auth, got {other:?}"),
+        }
+
+        // The appliance asks for the target account on its own terminal.
+        let shell_login = config.shell_login.expect("bastion responder must be armed");
+        assert_eq!(shell_login.username, "root");
+        assert_eq!(shell_login.password.as_str(), "target-secret");
+    }
+
+    #[test]
+    fn a_selected_bastion_without_a_secret_stops_instead_of_dialing_the_target() {
+        let mut file = NamedTempFile::new().unwrap();
+        file.write_all(
+            br#"{"connections":[],"groups":[],"bastion_profiles":[{"id":"bastion-1","name":"Bastion","host":"192.0.2.10","port":22,"username":"operator","legacy_ssh_compatibility":true,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]}"#,
+        )
+        .unwrap();
+        let store = ConnectionStore::load_read_only(file.path()).unwrap();
+
+        let mut form = NewConnectionForm::default();
+        form.port = "22".into();
+        form.auth_tab = SshAuthTab::Password;
+        form.host = "477".into();
+        form.username = "root".into();
+        form.password = "target-secret".into();
+        form.bastion_profile_id = Some("bastion-1".into());
+
+        // An appliance that cannot authenticate must not fall back to a direct
+        // connection to the target.
+        let error = build_ssh_config(
+            &mut form,
+            &store,
+            &Default::default(),
+            &Default::default(),
+            RuntimeSecretHandoff::Move,
+        )
+        .expect_err("an unresolved bastion must stop the connection");
+        assert!(!error.is_empty(), "the failure must explain itself");
     }
 }
 

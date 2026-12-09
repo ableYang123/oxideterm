@@ -472,6 +472,8 @@ mod tests {
             proxy_command: None,
             options: ConnectionOptions {
                 totp_credential_id: None,
+                bastion_profile_id: None,
+                bastion_mode: crate::BastionConnectionMode::default(),
                 connect_timeout_seconds: Some(120),
                 keep_alive_interval: 30,
                 keep_alive_count_max: Some(5),

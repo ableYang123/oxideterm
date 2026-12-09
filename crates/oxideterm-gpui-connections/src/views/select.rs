@@ -30,6 +30,7 @@ pub enum NewConnectionSelect {
     StandaloneSftpSecondaryUpstreamProxyProtocol,
     StandaloneSftpSecondaryUpstreamProxyAuth,
     RemoteDesktopSshGateway,
+    Bastion,
     LocalShell,
     SerialPort,
     BleAdapter,
@@ -106,6 +107,7 @@ pub fn select_anchor_id(select_id: NewConnectionSelect) -> SelectAnchorId {
         NewConnectionSelect::RemoteDesktopSshGateway => {
             SelectAnchorId::NewConnectionRemoteDesktopSshGateway
         }
+        NewConnectionSelect::Bastion => SelectAnchorId::NewConnectionBastion,
         NewConnectionSelect::JumpKeyAuthSource => SelectAnchorId::NewConnectionJumpKeyAuthSource,
         NewConnectionSelect::JumpManagedKey => SelectAnchorId::NewConnectionJumpManagedKey,
         NewConnectionSelect::UpstreamProxyPolicy => {

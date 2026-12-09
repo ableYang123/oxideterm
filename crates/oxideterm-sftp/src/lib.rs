@@ -10,6 +10,7 @@
 #[cfg(not(target_family = "wasm"))]
 mod archive;
 mod background_transfer;
+pub mod bastion;
 pub mod bookmarks;
 mod browser_entries;
 pub mod browser_files;

@@ -455,6 +455,8 @@ mod tests {
             .upsert(SaveConnectionRequest {
                 pre_connect_command: None,
                 totp_credential_id: None,
+                bastion_profile_id: None,
+                bastion_mode: crate::BastionConnectionMode::default(),
                 id: None,
                 name: "production".to_string(),
                 group: None,

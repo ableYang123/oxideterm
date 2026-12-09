@@ -372,6 +372,8 @@ impl ConnectionStore {
                 .is_some_and(|name| name != "none");
             options.ssh_algorithms = request.ssh_algorithms;
             options.totp_credential_id = request.totp_credential_id;
+            options.bastion_profile_id = request.bastion_profile_id;
+            options.bastion_mode = request.bastion_mode;
             options.dedicated_new_terminal_connection = request.dedicated_new_terminal_connection;
             let policy = request
                 .open_sftp_on_connect

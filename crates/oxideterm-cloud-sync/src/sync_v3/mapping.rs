@@ -85,6 +85,9 @@ impl ConfigurationView {
         for record in snapshot.local_terminal_profiles {
             self.insert(ResourceKind::LocalTerminal, &record.id, &record)?;
         }
+        for record in snapshot.bastion_profiles {
+            self.insert(ResourceKind::Bastion, &record.id, &record)?;
+        }
         for record in snapshot.plugin_profiles {
             self.insert(
                 ResourceKind::PluginConnection,
@@ -104,6 +107,9 @@ impl ConfigurationView {
                 &record.id,
                 &record.portable(),
             )?;
+        }
+        for record in snapshot.bastion_tombstones {
+            self.mark_deleted(ResourceKind::Bastion, &record.id)?;
         }
         for record in snapshot.totp_credentials {
             self.insert(ResourceKind::Totp, &record.id, &record.portable())?;
@@ -206,6 +212,9 @@ impl ConfigurationView {
         }
         for record in saved.local_terminal_profiles {
             view.insert(ResourceKind::LocalTerminal, &record.id, &record)?;
+        }
+        for record in saved.bastion_profiles {
+            view.insert(ResourceKind::Bastion, &record.id, &record)?;
         }
         for record in saved.plugin_profiles {
             view.insert(
@@ -346,6 +355,7 @@ impl ConfigurationView {
                 match resource.kind {
                     ResourceKind::Connection
                     | ResourceKind::LocalTerminal
+                    | ResourceKind::Bastion
                     | ResourceKind::PluginConnection => {
                         scope.sync_connections && within(&filter.connection_ids)
                     }
@@ -557,6 +567,8 @@ impl ConfigurationView {
                 local_terminal_profiles: self.records(ResourceKind::LocalTerminal, values)?,
                 local_terminal_tombstones: Vec::new(),
                 ssh_login_credentials: self.records(ResourceKind::SshLoginCredential, values)?,
+                bastion_profiles: self.records(ResourceKind::Bastion, values)?,
+                bastion_tombstones: Vec::new(),
                 totp_credentials: self.records(ResourceKind::Totp, values)?,
             },
             serial: self.records(ResourceKind::Serial, values)?,

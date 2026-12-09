@@ -74,6 +74,13 @@ pub fn is_surface_input(input: SettingsInput) -> bool {
             | SettingsInput::TotpSecret
             | SettingsInput::TotpPattern
             | SettingsInput::TotpPeriod
+            | SettingsInput::BastionName
+            | SettingsInput::BastionHost
+            | SettingsInput::BastionPort
+            | SettingsInput::BastionUsername
+            | SettingsInput::BastionPassword
+            | SettingsInput::BastionGroup
+            | SettingsInput::BastionNotes
     )
 }
 

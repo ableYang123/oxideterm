@@ -153,6 +153,8 @@ mod tests {
         SaveConnectionRequest {
             pre_connect_command: None,
             totp_credential_id: None,
+            bastion_profile_id: None,
+            bastion_mode: BastionConnectionMode::default(),
             id: Some(id.to_string()),
             name: "Home".to_string(),
             group: None,
@@ -3811,6 +3813,8 @@ mod tests {
         };
         source_connection.options = ConnectionOptions {
             totp_credential_id: None,
+            bastion_profile_id: None,
+            bastion_mode: BastionConnectionMode::default(),
             connect_timeout_seconds: Some(180),
             keep_alive_interval: 37,
             keep_alive_count_max: Some(6),
@@ -5570,28 +5574,29 @@ mod tests {
             .unwrap();
 
         let _ = store
-            .prepare_resolved_configuration(
-                ResolvedConnectionConfiguration {
-                    connections: SavedConnectionsSyncSnapshot {
-                        plugin_profiles: Vec::new(),
-                        plugin_tombstones: Vec::new(),
-                        ssh_login_credentials: Vec::new(),
-                        totp_credentials: Vec::new(),
-                        revision: "resolved".to_string(),
-                        exported_at: Utc::now().to_rfc3339(),
-                        records: Vec::new(),
-                        local_terminal_profiles: Vec::new(),
-                        local_terminal_tombstones: Vec::new(),
-                    },
-                    serial: Vec::new(),
-                    container: vec![kept.clone()],
-                    ble: Vec::new(),
-                    telnet: Vec::new(),
-                    mosh: Vec::new(),
-                    et_profiles: Vec::new(),
-                    sftp: Vec::new(),
-                    ftp: Vec::new(),
-                    remote_desktop: Vec::new(),
+            .prepare_resolved_configuration(ResolvedConnectionConfiguration {
+                connections: SavedConnectionsSyncSnapshot {
+                    bastion_profiles: Vec::new(),
+                    bastion_tombstones: Vec::new(),
+                    plugin_profiles: Vec::new(),
+                    plugin_tombstones: Vec::new(),
+                    ssh_login_credentials: Vec::new(),
+                    totp_credentials: Vec::new(),
+                    revision: "resolved".to_string(),
+                    exported_at: Utc::now().to_rfc3339(),
+                    records: Vec::new(),
+                    local_terminal_profiles: Vec::new(),
+                    local_terminal_tombstones: Vec::new(),
+                },
+                serial: Vec::new(),
+                container: vec![kept.clone()],
+                ble: Vec::new(),
+                telnet: Vec::new(),
+                mosh: Vec::new(),
+                et_profiles: Vec::new(),
+                sftp: Vec::new(),
+                ftp: Vec::new(),
+                remote_desktop: Vec::new(),
                 },
                 &[],
                 |_| Ok(false),
@@ -5817,5 +5822,225 @@ mod tests {
             .apply_saved_connections_snapshot(legacy, SavedConnectionsConflictStrategy::Replace)
             .unwrap();
         assert_eq!(store.local_terminal_profiles()[0].id, "project");
+    }
+
+    #[test]
+    #[test]
+    fn a_bastion_login_string_names_the_resource_and_the_transport() {
+        for (charset, segment) in [
+            (BastionCharset::Utf8, "UTF-8"),
+            (BastionCharset::Gbk, "GBK"),
+        ] {
+            assert_eq!(
+                bastion_login_string(
+                    "BASTION_ACCOUNT",
+                    charset,
+                    "477",
+                    BastionTransport::Ssh,
+                    BastionConnectionMode::Direct,
+                ),
+                format!("BASTION_ACCOUNT#{segment}#477#SSH#")
+            );
+            assert_eq!(
+                bastion_login_string(
+                    "BASTION_ACCOUNT",
+                    charset,
+                    "477",
+                    BastionTransport::Sftp,
+                    BastionConnectionMode::Direct,
+                ),
+                format!("BASTION_ACCOUNT#{segment}#477#SFTP#")
+            );
+        }
+    }
+
+    #[test]
+    fn a_bastion_menu_mode_sends_only_the_prefix() {
+        // The appliance answers the bare prefix with its own selection list.
+        assert_eq!(
+            bastion_login_string(
+                "BASTION_ACCOUNT",
+                BastionCharset::Utf8,
+                "477",
+                BastionTransport::Ssh,
+                BastionConnectionMode::Menu,
+            ),
+            "BASTION_ACCOUNT"
+        );
+    }
+
+    #[test]
+    fn a_bastion_login_string_trims_its_parts() {
+        assert_eq!(
+            bastion_login_string(
+                "  BASTION_ACCOUNT  ",
+                BastionCharset::Utf8,
+                "  477  ",
+                BastionTransport::Ssh,
+                BastionConnectionMode::Direct,
+            ),
+            "BASTION_ACCOUNT#UTF-8#477#SSH#"
+        );
+    }
+
+    #[test]
+    fn a_bastion_profile_keeps_its_prefix_and_charset() {
+        let mut store = load_empty_store("bastion-prefix");
+        let profile = store
+            .upsert_bastion_profile(SaveBastionProfileRequest {
+                id: Some("bastion".into()),
+                name: "Bastion".into(),
+                host: "192.0.2.10".into(),
+                port: 22,
+                username: "operator".into(),
+                password: None,
+                clear_password: false,
+                group: None,
+                notes: None,
+                icon: None,
+                color: None,
+                icon_background_color: None,
+                legacy_ssh_compatibility: true,
+                login_prefix: Some("BASTION_ACCOUNT".into()),
+                charset: Some(BastionCharset::Gbk),
+            })
+            .unwrap();
+        assert_eq!(profile.login_prefix, "BASTION_ACCOUNT");
+        assert_eq!(profile.charset, BastionCharset::Gbk);
+
+        // A profile without an explicit prefix falls back to the usual one.
+        let default_profile = store
+            .upsert_bastion_profile(SaveBastionProfileRequest {
+                id: Some("bastion-default".into()),
+                name: "Default".into(),
+                host: "192.0.2.10".into(),
+                port: 22,
+                username: "operator".into(),
+                password: None,
+                clear_password: false,
+                group: None,
+                notes: None,
+                icon: None,
+                color: None,
+                icon_background_color: None,
+                legacy_ssh_compatibility: false,
+                login_prefix: None,
+                charset: None,
+            })
+            .unwrap();
+        assert_eq!(default_profile.login_prefix, "BASTION_ACCOUNT");
+        assert_eq!(default_profile.charset, BastionCharset::Utf8);
+    }
+
+    fn bastion_profiles_persist_sync_and_keep_the_password_out_of_the_snapshot() {
+        let mut source = load_empty_store("bastion-profile-source");
+        let mut target = load_empty_store("bastion-profile-target");
+        let profile = source
+            .upsert_bastion_profile(SaveBastionProfileRequest {
+                id: Some("bastion".into()),
+                name: "Bastion".into(),
+                host: "192.0.2.10".into(),
+                port: 22,
+                username: "BASTION_ACCOUNT#UTF-8#477#SSH#".into(),
+                password: Some(SecretString::from("bastion-secret")),
+                group: Some("Ops".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(profile.password_keychain_id.as_deref(), Some("bastion-bastion"));
+
+        let snapshot = source.export_saved_connections_snapshot().unwrap();
+        assert_eq!(snapshot.bastion_profiles.len(), 1);
+        // The secret belongs to the OS keychain, never to the shared snapshot.
+        assert!(
+            snapshot.bastion_profiles[0].password_keychain_id.is_none(),
+            "the keychain reference must not leave the device"
+        );
+
+        target
+            .apply_saved_connections_snapshot(
+                snapshot.clone(),
+                SavedConnectionsConflictStrategy::Merge,
+            )
+            .unwrap();
+        assert_eq!(target.bastion_profiles().len(), 1);
+        assert_eq!(target.bastion_profiles()[0].host, "192.0.2.10");
+        assert_eq!(target.bastion_profiles()[0].username, "BASTION_ACCOUNT#UTF-8#477#SSH#");
+
+        let reloaded = ConnectionStore::load(target.path.clone()).unwrap();
+        assert_eq!(reloaded.bastion_profiles()[0].port, 22);
+        assert_eq!(reloaded.bastion_profiles()[0].group.as_deref(), Some("Ops"));
+
+        source.delete_bastion_profile("bastion").unwrap();
+        target
+            .apply_saved_connections_snapshot(
+                source.export_saved_connections_snapshot().unwrap(),
+                SavedConnectionsConflictStrategy::Merge,
+            )
+            .unwrap();
+        assert!(target.bastion_profiles().is_empty());
+    }
+
+    #[test]
+    fn bastion_profile_rejects_incomplete_coordinates() {
+        let mut store = load_empty_store("bastion-profile-invalid");
+        for request in [
+            SaveBastionProfileRequest {
+                id: None,
+                name: String::new(),
+                host: "host".into(),
+                port: 22,
+                username: "user".into(),
+                password: None,
+                clear_password: false,
+                group: None,
+                notes: None,
+                icon: None,
+                color: None,
+                icon_background_color: None,
+                legacy_ssh_compatibility: false,
+                login_prefix: None,
+                charset: None,
+            },
+            SaveBastionProfileRequest {
+                id: None,
+                name: "Bastion".into(),
+                host: String::new(),
+                port: 22,
+                username: "user".into(),
+                password: None,
+                clear_password: false,
+                group: None,
+                notes: None,
+                icon: None,
+                color: None,
+                icon_background_color: None,
+                legacy_ssh_compatibility: false,
+                login_prefix: None,
+                charset: None,
+            },
+            SaveBastionProfileRequest {
+                id: None,
+                name: "Bastion".into(),
+                host: "host".into(),
+                port: 22,
+                username: String::new(),
+                password: None,
+                clear_password: false,
+                group: None,
+                notes: None,
+                icon: None,
+                color: None,
+                icon_background_color: None,
+                legacy_ssh_compatibility: false,
+                login_prefix: None,
+                charset: None,
+            },
+        ] {
+            assert!(
+                store.upsert_bastion_profile(request).is_err(),
+                "an incomplete bastion profile must be rejected"
+            );
+        }
     }
 }

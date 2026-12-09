@@ -13,6 +13,7 @@ use zeroize::{Zeroize, Zeroizing};
 pub enum ResourceKind {
     Connection,
     LocalTerminal,
+    Bastion,
     PluginConnection,
     Forward,
     QuickCommand,

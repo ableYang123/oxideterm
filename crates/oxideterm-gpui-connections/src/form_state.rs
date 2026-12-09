@@ -1,9 +1,7 @@
 use crate::form_model;
 #[cfg(not(target_family = "wasm"))]
 use oxideterm_connections::{
-    MoshProfile, MoshUdpPortSelection, RemoteDesktopProfile, SavedAuth, SavedConnection,
-    SavedEtProfile, SavedEtTunnel, SavedEtTunnelEndpoint, SavedProxyHop, SerialProfile,
-    TelnetProfile,
+BastionConnectionMode, MoshProfile, MoshUdpPortSelection, RemoteDesktopProfile, SavedAuth, SavedConnection, SavedEtProfile, SavedEtTunnel, SavedEtTunnelEndpoint, SavedProxyHop, SerialProfile, TelnetProfile
 };
 use std::fmt;
 
@@ -927,6 +925,10 @@ pub struct NewConnectionForm {
     pub shared_credential_id: Option<String>,
     pub(crate) login_credential_awaits_endpoint: bool,
     pub totp_credential_id: Option<String>,
+    /// Bastion appliance that fronts this connection.
+    pub bastion_profile_id: Option<String>,
+    /// How the connection reaches its target through the bastion.
+    pub bastion_mode: BastionConnectionMode,
     // Reauthentication submits into the existing logical session, never a second sidebar row.
     pub standalone_connection_id: Option<String>,
     pub transport: NewConnectionTransport,
@@ -1648,6 +1650,8 @@ impl Default for NewConnectionForm {
             shared_credential_id: None,
             login_credential_awaits_endpoint: false,
             totp_credential_id: None,
+            bastion_profile_id: None,
+            bastion_mode: BastionConnectionMode::default(),
             standalone_connection_id: None,
             transport: NewConnectionTransport::Ssh,
             local_shell_id: None,

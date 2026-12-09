@@ -282,6 +282,10 @@ fn refresh_saved_node_credentials(
     }
     // An offline hop owns its own credentials; refresh them before the worker clones its config.
     config.auth = requested.auth.clone();
+    // A bastion responder configured after the node was materialized must be
+    // armed on the live node as well, otherwise the appliance's own login
+    // prompts would go unanswered.
+    config.shell_login = requested.shell_login.clone();
     copy_host_key_policy(&mut config, requested);
     let action_config = config.clone();
     node_router.upsert_node_with_origin(node_id.clone(), config, runtime_snapshot.origin);

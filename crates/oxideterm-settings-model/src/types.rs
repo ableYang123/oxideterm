@@ -245,6 +245,15 @@ pub enum SettingsInput {
     ConnectionDefaultPort,
     ConnectionImportTargetGroup,
     ConnectionImportMasterPassword,
+    BastionName,
+    BastionHost,
+    BastionPort,
+    BastionUsername,
+    BastionLoginPrefix,
+    BastionCharset,
+    BastionPassword,
+    BastionGroup,
+    BastionNotes,
     KnownHostsSearch,
     NetworkProxyHost,
     NetworkProxyPort,
@@ -706,6 +715,15 @@ impl SettingsInput {
             Self::ConnectionDefaultPort => 10,
             Self::ConnectionImportTargetGroup => 20,
             Self::ConnectionImportMasterPassword => 31_021,
+            Self::BastionName => 36_000,
+            Self::BastionHost => 36_001,
+            Self::BastionPort => 36_002,
+            Self::BastionUsername => 36_003,
+            Self::BastionLoginPrefix => 36_007,
+            Self::BastionCharset => 36_008,
+            Self::BastionPassword => 36_004,
+            Self::BastionGroup => 36_005,
+            Self::BastionNotes => 36_006,
             Self::KnownHostsSearch => 31_020,
             Self::NetworkProxyHost => 32_000,
             Self::NetworkProxyPort => 32_001,
@@ -872,6 +890,7 @@ impl SettingsInput {
                 | Self::ManagedKeyPastePassphrase
                 | Self::ConnectionImportMasterPassword
                 | Self::NetworkProxyPassword
+                | Self::BastionPassword
         )
     }
 

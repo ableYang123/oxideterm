@@ -56,6 +56,10 @@ pub trait SftpChannelOpener: Clone + Send + Sync + 'static {
     fn audit_context(&self) -> Option<oxideterm_audit::AuditContext> {
         None
     }
+    /// The bastion handshake this session has to complete, if any.
+    fn bastion_login(&self) -> Option<crate::bastion::BastionSftpLogin> {
+        None
+    }
     fn open_sftp_channel(
         &self,
     ) -> impl Future<Output = Result<russh::Channel<russh::client::Msg>, SftpError>> + Send;

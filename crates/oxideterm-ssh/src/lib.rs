@@ -88,6 +88,7 @@ pub use session_tree_plan::{
 };
 pub use shared_auth::SharedLoginAuth;
 pub use transport::kerberos_credentials_available;
+pub use transport::shell_login::ShellLoginCredentials;
 pub use transport::{
     BoxedSshForwardStream, KeyboardInteractivePrompt, KeyboardInteractivePromptRequest,
     KeyboardInteractiveResponses, ManagedKeyMaterial, ManagedKeyResolver, RemoteForwardHandler,

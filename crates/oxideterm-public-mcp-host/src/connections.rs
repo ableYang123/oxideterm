@@ -300,6 +300,13 @@ fn save_profile(
                 })
                 .collect::<Result<Vec<_>, String>>()?;
             let request = SaveConnectionRequest {
+                bastion_profile_id: existing
+                    .as_ref()
+                    .and_then(|connection| connection.options.bastion_profile_id.clone()),
+                bastion_mode: existing
+                    .as_ref()
+                    .map(|connection| connection.options.bastion_mode)
+                    .unwrap_or_default(),
                 totp_credential_id: existing
                     .filter(|connection| {
                         connection.host == profile.host.trim()

@@ -1188,6 +1188,7 @@ mod tests {
             .upsert(SaveConnectionRequest {
                 pre_connect_command: None,
                 totp_credential_id: None,
+                bastion_profile_id: None,
                 id: Some("conn-1".to_string()),
                 name: "Production".to_string(),
                 group: None,

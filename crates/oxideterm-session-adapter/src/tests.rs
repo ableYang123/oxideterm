@@ -3,7 +3,7 @@
 
 use chrono::Utc;
 use oxideterm_connections::{
-    ConnectionOptions, ConnectionStore, ConnectionTerminalBackspaceSequence,
+    BastionConnectionMode, ConnectionOptions, ConnectionStore, ConnectionTerminalBackspaceSequence,
     ConnectionTerminalDeleteSequence, ConnectionTerminalEncoding, SavedAuth, SavedConnection,
     SavedConnectionRuntimeSecrets, SavedProxyCommand, SavedProxyHop, SavedUpstreamProxyAuth,
     SavedUpstreamProxyConfig, SavedUpstreamProxyPolicy, SavedUpstreamProxyProtocol, SecretString,
@@ -581,5 +581,187 @@ fn rdp_proxy_policy_respects_gateway_and_rejects_http() {
         "proxy-secret"
     );
     assert!(!format!("{runtime:?}").contains("proxy-secret"));
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn a_bastion_fronts_the_ssh_endpoint_and_answers_the_target_prompt() {
+    let (mut store, path) = temp_connection_store("bastion");
+    let settings = PersistedSettings::default();
+
+    let bastion = store
+        .upsert_bastion_profile(oxideterm_connections::SaveBastionProfileRequest {
+            id: Some("bastion-1".into()),
+            name: "Bastion".into(),
+            host: "192.0.2.10".into(),
+            port: 22,
+            username: "BASTION_ACCOUNT#UTF-8#477#SSH#".into(),
+            // The appliance secret is armed directly so the test never touches
+            // the operating system credential manager.
+            password: None,
+            clear_password: false,
+            group: None,
+            notes: None,
+            icon: None,
+            color: None,
+            icon_background_color: None,
+            legacy_ssh_compatibility: true,
+            login_prefix: None,
+            charset: None,
+        })
+        .unwrap();
+    store
+        .set_bastion_password_secret(&bastion.id, SecretString::from("bastion-secret"))
+        .unwrap();
+
+    let mut connection = saved_connection(SavedAuth::Password {
+        empty_password: false,
+        keychain_id: None,
+        plaintext_password: Some(SecretString::from("target-secret")),
+    });
+    // The address field names the resource the appliance fronts.
+    connection.host = "477".into();
+    connection.username = "root".into();
+    connection.options.bastion_profile_id = Some(bastion.id.clone());
+
+    let config = ssh_config_from_saved_connection(&store, &settings, &connection).unwrap();
+
+    // The handshake must reach the appliance, not the target behind it.
+    assert_eq!(config.host, "192.0.2.10");
+    assert_eq!(config.port, 22);
+    assert_eq!(config.username, "BASTION_ACCOUNT#UTF-8#477#SSH#");
+    match &config.auth {
+        AuthMethod::Password { password, .. } => {
+            assert_eq!(password.as_str(), "bastion-secret");
+        }
+        other => panic!("expected password auth, got {other:?}"),
+    }
+    assert!(config.legacy_ssh_compatibility);
+
+    // Neither secret may reach a diagnostic dump.
+    assert!(!format!("{config:?}").contains("target-secret"));
+    assert!(!format!("{config:?}").contains("bastion-secret"));
+
+    // The appliance asks for the target account on its own terminal.
+    let shell_login = config.shell_login.expect("bastion responder must be armed");
+    assert_eq!(shell_login.username, "root");
+    assert_eq!(shell_login.password.as_str(), "target-secret");
+
+    // The file-transfer channel carries the same handshake.
+    let sftp_login = config
+        .bastion_sftp_login
+        .expect("the transfer handshake must be armed");
+    assert_eq!(sftp_login.resource_id, "477");
+    assert_eq!(sftp_login.charset_directory, "UTF-8");
+    assert_eq!(sftp_login.username, "root");
+    assert_eq!(sftp_login.password.as_str(), "target-secret");
+    assert!(!format!("{sftp_login:?}").contains("target-secret"));
+
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn a_bastion_menu_mode_uses_the_prefix_and_arms_no_responder() {
+    let (mut store, path) = temp_connection_store("bastion-menu");
+    let settings = PersistedSettings::default();
+
+    let bastion = store
+        .upsert_bastion_profile(oxideterm_connections::SaveBastionProfileRequest {
+            id: Some("bastion-1".into()),
+            name: "Bastion".into(),
+            host: "192.0.2.10".into(),
+            port: 22,
+            username: "operator".into(),
+            password: None,
+            clear_password: false,
+            group: None,
+            notes: None,
+            icon: None,
+            color: None,
+            icon_background_color: None,
+            legacy_ssh_compatibility: true,
+            login_prefix: Some("BASTION_ACCOUNT".into()),
+            charset: None,
+        })
+        .unwrap();
+    store
+        .set_bastion_password_secret(&bastion.id, SecretString::from("bastion-secret"))
+        .unwrap();
+
+    let mut connection = saved_connection(SavedAuth::Password {
+        empty_password: false,
+        keychain_id: None,
+        plaintext_password: Some(SecretString::from("target-secret")),
+    });
+    connection.host = "477".into();
+    connection.username = "root".into();
+    connection.options.bastion_profile_id = Some(bastion.id.clone());
+    connection.options.bastion_mode = BastionConnectionMode::Menu;
+
+    let config = ssh_config_from_saved_connection(&store, &settings, &connection).unwrap();
+
+    // The menu mode sends only the prefix, so the appliance shows its own list.
+    assert_eq!(config.username, "BASTION_ACCOUNT");
+    // Nothing may answer the prompts, because the appliance asks for nothing.
+    assert!(config.shell_login.is_none());
+    assert!(config.bastion_sftp_login.is_none());
+
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn a_connection_without_a_bastion_keeps_its_own_endpoint() {
+    let (store, path) = temp_connection_store("no-bastion");
+    let settings = PersistedSettings::default();
+    let connection = saved_connection(SavedAuth::Password {
+        empty_password: false,
+        keychain_id: None,
+        plaintext_password: Some(SecretString::from("target-secret")),
+    });
+
+    let config = ssh_config_from_saved_connection(&store, &settings, &connection).unwrap();
+
+    assert_eq!(config.host, "target.example.com");
+    assert_eq!(config.username, "me");
+    assert!(config.shell_login.is_none());
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn a_bastion_secret_round_trips_through_the_os_keychain() {
+    // The appliance secret lives in the operating system credential manager.
+    // Another test in this binary installs a process-global credential builder,
+    // so this test pins the same builder to keep the round trip deterministic.
+    #[cfg(not(target_os = "macos"))]
+    keyring::set_default_credential_builder(keyring::mock::default_credential_builder());
+
+    let (mut store, path) = temp_connection_store("bastion-keychain");
+    let bastion = store
+        .upsert_bastion_profile(oxideterm_connections::SaveBastionProfileRequest {
+            id: Some("bastion-keychain".into()),
+            name: "Bastion".into(),
+            host: "192.0.2.10".into(),
+            port: 22,
+            username: "operator".into(),
+            password: Some(SecretString::from("bastion-secret")),
+            clear_password: false,
+            group: None,
+            notes: None,
+            icon: None,
+            color: None,
+            icon_background_color: None,
+            legacy_ssh_compatibility: true,
+            login_prefix: None,
+            charset: None,
+        })
+        .unwrap();
+    // The store keeps only the reference; the secret itself must never enter
+    // the persisted document.
+    let persisted = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        !persisted.contains("bastion-secret"),
+        "the appliance secret must not reach the store file"
+    );
+    assert!(store.get_bastion_profile(&bastion.id).is_some());
     let _ = std::fs::remove_file(path);
 }

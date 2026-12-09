@@ -181,6 +181,7 @@ pub(in crate::workspace) fn select_anchor_tracks_while_closed(anchor_id: SelectA
             | SelectAnchorId::NewConnectionJumpTotp
             | SelectAnchorId::NewConnectionJumpSavedConnection
             | SelectAnchorId::NewConnectionRemoteDesktopSshGateway
+            | SelectAnchorId::NewConnectionBastion
             | SelectAnchorId::NewConnectionJumpKeyAuthSource
             | SelectAnchorId::NewConnectionJumpManagedKey
             | SelectAnchorId::NewConnectionSerialPort

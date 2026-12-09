@@ -696,6 +696,13 @@ impl WorkspaceApp {
             | SettingsInput::LocalPrivilegeHostPatterns
             | SettingsInput::LocalPrivilegeSecondFactorPatterns
             | SettingsInput::LocalPrivilegeSecondFactorUserHint => String::new(),
+            SettingsInput::BastionName
+            | SettingsInput::BastionHost
+            | SettingsInput::BastionPort
+            | SettingsInput::BastionUsername
+            | SettingsInput::BastionPassword
+            | SettingsInput::BastionGroup
+            | SettingsInput::BastionNotes => String::new(),
             SettingsInput::PluginSetting(index) => self
                 .plugin_entity
                 .read(cx)

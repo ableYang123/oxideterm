@@ -15,6 +15,8 @@ struct ConnectionFormModalSnapshot {
     gssapi_credentials_available: Option<bool>,
     password_present: bool,
     remote_desktop_profile_id: Option<String>,
+    bastion_profile_id: Option<String>,
+    bastion_mode: BastionConnectionMode,
     mosh_profile_id: Option<String>,
     et_edit_mode: bool,
     et_jumphost_enabled: bool,
@@ -96,6 +98,8 @@ impl ConnectionFormModalSnapshot {
             gssapi_credentials_available: form.gssapi_credentials_available,
             password_present: !form.password.is_empty(),
             remote_desktop_profile_id: form.remote_desktop_profile_id.clone(),
+            bastion_profile_id: form.bastion_profile_id.clone(),
+            bastion_mode: form.bastion_mode,
             mosh_profile_id: form.mosh_profile_id.clone(),
             et_edit_mode: form.et_profile_id.is_some(),
             et_jumphost_enabled: form.et_jumphost_enabled,
@@ -1589,9 +1593,12 @@ impl ConnectionFormView {
                                     use crate::form_state::ConnectionFormDrawer;
                                     let route_highlighted = form.proxy_command_enabled
                                         || form.proxy_hops_len > 0
+                                        || form.bastion_profile_id.is_some()
                                         || form.upstream_proxy_policy
                                             != NewConnectionUpstreamProxyPolicy::UseGlobal;
-                                    let route_summary = if form.proxy_command_enabled {
+                                    let route_summary = if form.bastion_profile_id.is_some() {
+                                        self.i18n.t("ssh.form.bastion")
+                                    } else if form.proxy_command_enabled {
                                         self.i18n.t("ssh.form.proxy_command")
                                     } else if form.proxy_hops_len > 0 {
                                         self.i18n
@@ -1837,6 +1844,12 @@ impl ConnectionFormView {
                                                     .flex()
                                                     .flex_col()
                                                     .gap(px(self.tokens.metrics.modal_section_gap))
+                                                    .child(self.render_bastion_select(
+                                                        form.bastion_profile_id.as_deref(),
+                                                        form.bastion_mode,
+                                                        cx,
+                                                    ))
+                                                    .child(self.form_hairline())
                                                     .child(self.render_proxy_command_section(
                                                         form.proxy_command_enabled,
                                                         &form.proxy_command,

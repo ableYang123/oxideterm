@@ -519,6 +519,11 @@ impl ConnectionStore {
                 strategy,
                 &mut result,
             )?;
+            self.apply_bastion_profiles(
+                snapshot.bastion_profiles,
+                snapshot.bastion_tombstones,
+                strategy,
+            )?;
             let old_plugin_refs = self
                 .data
                 .plugin_profiles
@@ -1479,6 +1484,14 @@ fn build_saved_connections_sync_snapshot(
         .map(SshLoginCredential::portable)
         .collect::<Vec<_>>();
     ssh_login_credentials.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut bastion_profiles = data
+        .bastion_profiles
+        .iter()
+        .map(make_bastion_profile_portable)
+        .collect::<Vec<_>>();
+    bastion_profiles.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut bastion_tombstones = active_connection_tombstones(&data.bastion_tombstones);
+    bastion_tombstones.sort_by(|a, b| a.id.cmp(&b.id));
     let mut totp_credentials = data
         .totp_credentials
         .iter()
@@ -1497,6 +1510,8 @@ fn build_saved_connections_sync_snapshot(
         &records,
         &local_terminal_profiles,
         &local_terminal_tombstones,
+        &bastion_profiles,
+        &bastion_tombstones,
         &totp_credentials,
         &ssh_login_credentials,
         &plugin_profiles,
@@ -1512,6 +1527,8 @@ fn build_saved_connections_sync_snapshot(
         records,
         local_terminal_profiles,
         local_terminal_tombstones,
+        bastion_profiles,
+        bastion_tombstones,
     })
 }
 

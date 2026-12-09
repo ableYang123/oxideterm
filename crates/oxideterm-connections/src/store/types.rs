@@ -418,6 +418,12 @@ pub struct ConnectionOptions {
     pub compression: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jump_host: Option<String>,
+    /// Bastion appliance that fronts this connection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bastion_profile_id: Option<String>,
+    /// How the connection reaches its target through the bastion.
+    #[serde(default)]
+    pub bastion_mode: BastionConnectionMode,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub term_type: Option<String>,
     #[serde(default)]
@@ -1271,6 +1277,161 @@ pub struct SaveLocalTerminalProfileRequest {
     pub shell_id: Option<String>,
     pub cwd: Option<String>,
     pub pre_connect_command: Option<String>,
+}
+
+/// A bastion appliance that fronts other SSH targets.
+///
+/// The profile keeps only the appliance's own coordinates and a keychain
+/// reference for its password; the secret itself never enters the store file.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+pub struct BastionProfile {
+    pub id: String,
+    pub name: String,
+    pub host: String,
+    #[serde(default = "default_port")]
+    pub port: u16,
+    /// Account the appliance accepts for its own SSH handshake.
+    pub username: String,
+    /// Login-string prefix, for example `BASTION_ACCOUNT`.
+    ///
+    /// The appliance builds its login string from this prefix, the charset and
+    /// the resource id the connection carries.
+    #[serde(default = "default_bastion_login_prefix")]
+    pub login_prefix: String,
+    /// Character set the appliance expects for the session.
+    #[serde(default)]
+    pub charset: BastionCharset,
+    /// Reference into the OS keychain; the secret itself never enters the store file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password_keychain_id: Option<String>,
+    /// Runtime-only copy of the appliance secret.
+    ///
+    /// The value is never serialized, so it stays a hand-off channel for a
+    /// caller that already holds the secret.
+    #[serde(default, rename = "password", skip_serializing)]
+    pub plaintext_password: Option<SecretString>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_background_color: Option<String>,
+    #[serde(default)]
+    pub legacy_ssh_compatibility: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_used_at: Option<DateTime<Utc>>,
+}
+
+/// The character set segment of a bastion login string.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum BastionCharset {
+    #[default]
+    #[serde(rename = "UTF-8")]
+    Utf8,
+    #[serde(rename = "GBK")]
+    Gbk,
+}
+
+impl BastionCharset {
+    /// The segment as it appears in the login string.
+    pub fn segment(self) -> &'static str {
+        match self {
+            BastionCharset::Utf8 => "UTF-8",
+            BastionCharset::Gbk => "GBK",
+        }
+    }
+
+    /// The directory name the appliance uses for this charset.
+    pub fn directory(self) -> &'static str {
+        self.segment()
+    }
+}
+
+/// How a connection reaches its target through a bastion.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum BastionConnectionMode {
+    /// The login string names the resource, so the appliance connects straight
+    /// to the target.
+    #[default]
+    Direct,
+    /// Only the prefix is sent, so the appliance shows its own menu and the
+    /// user picks the target.
+    Menu,
+}
+
+/// The transport segment of a bastion login string.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum BastionTransport {
+    Ssh,
+    Sftp,
+}
+
+impl BastionTransport {
+    /// The segment as it appears in the login string.
+    pub fn segment(self) -> &'static str {
+        match self {
+            BastionTransport::Ssh => "SSH",
+            BastionTransport::Sftp => "SFTP",
+        }
+    }
+}
+
+/// Builds the login string the appliance expects.
+///
+/// The appliance reads the string as `prefix#charset#resource#transport#`,
+/// where the resource is the id the user typed into the connection's address
+/// field. The menu mode sends only the prefix, which makes the appliance show
+/// its own selection menu.
+pub fn bastion_login_string(
+    prefix: &str,
+    charset: BastionCharset,
+    resource_id: &str,
+    transport: BastionTransport,
+    mode: BastionConnectionMode,
+) -> String {
+    let prefix = prefix.trim();
+    if mode == BastionConnectionMode::Menu {
+        return prefix.to_string();
+    }
+    format!(
+        "{}#{}#{}#{}#",
+        prefix,
+        charset.segment(),
+        resource_id.trim(),
+        transport.segment()
+    )
+}
+
+/// The default login-string prefix.
+fn default_bastion_login_prefix() -> String {
+    "BASTION_ACCOUNT".to_string()
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SaveBastionProfileRequest {
+    pub id: Option<String>,
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub username: String,
+    pub password: Option<SecretString>,
+    pub clear_password: bool,
+    pub group: Option<String>,
+    pub notes: Option<String>,
+    pub icon: Option<String>,
+    pub color: Option<String>,
+    pub icon_background_color: Option<String>,
+    pub legacy_ssh_compatibility: bool,
+    /// Login-string prefix; defaults to the appliance's usual prefix.
+    pub login_prefix: Option<String>,
+    /// Character set segment of the login string.
+    pub charset: Option<BastionCharset>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -2871,6 +3032,10 @@ fn is_true(value: &bool) -> bool {
 #[derive(Clone, Debug)]
 pub struct SaveConnectionRequest<Sftp = bool> {
     pub totp_credential_id: Option<String>,
+    /// Bastion appliance that fronts this connection.
+    pub bastion_profile_id: Option<String>,
+    /// How the connection reaches its target through the bastion.
+    pub bastion_mode: BastionConnectionMode,
     pub id: Option<String>,
     pub name: String,
     pub group: Option<String>,
@@ -3024,6 +3189,10 @@ pub struct ConnectionStoreData {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub local_terminal_tombstones: Vec<DeletedConnectionTombstone>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bastion_profiles: Vec<BastionProfile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bastion_tombstones: Vec<DeletedConnectionTombstone>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub telnet_profiles: Vec<TelnetProfile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub telnet_tombstones: Vec<DeletedConnectionTombstone>,
@@ -3083,6 +3252,8 @@ impl Default for ConnectionStoreData {
             ble_tombstones: Vec::new(),
             local_terminal_profiles: Vec::new(),
             local_terminal_tombstones: Vec::new(),
+            bastion_profiles: Vec::new(),
+            bastion_tombstones: Vec::new(),
             telnet_profiles: Vec::new(),
             telnet_tombstones: Vec::new(),
             ftp_profiles: Vec::new(),
@@ -3268,6 +3439,10 @@ pub struct SavedConnectionsSyncSnapshot {
     pub local_terminal_profiles: Vec<LocalTerminalProfile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub local_terminal_tombstones: Vec<DeletedConnectionTombstone>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bastion_profiles: Vec<BastionProfile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bastion_tombstones: Vec<DeletedConnectionTombstone>,
 }
 
 impl SavedConnectionsSyncSnapshot {
@@ -3275,6 +3450,8 @@ impl SavedConnectionsSyncSnapshot {
         self.records.len()
             + self.local_terminal_profiles.len()
             + self.local_terminal_tombstones.len()
+            + self.bastion_profiles.len()
+            + self.bastion_tombstones.len()
             + self.plugin_profiles.len()
             + self.plugin_tombstones.len()
     }
@@ -3287,6 +3464,8 @@ impl SavedConnectionsSyncSnapshot {
             .chain(self.plugin_tombstones.iter().map(|p| p.id.as_str()))
             .chain(self.local_terminal_profiles.iter().map(|p| p.id.as_str()))
             .chain(self.local_terminal_tombstones.iter().map(|p| p.id.as_str()))
+            .chain(self.bastion_profiles.iter().map(|p| p.id.as_str()))
+            .chain(self.bastion_tombstones.iter().map(|p| p.id.as_str()))
     }
 }
 

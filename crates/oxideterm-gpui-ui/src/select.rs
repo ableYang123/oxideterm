@@ -230,6 +230,7 @@ pub enum SelectAnchorId {
     NewConnectionStandaloneSftpSecondaryManagedKey,
     NewConnectionJumpSavedConnection,
     NewConnectionRemoteDesktopSshGateway,
+    NewConnectionBastion,
     NewConnectionJumpKeyAuthSource,
     NewConnectionJumpManagedKey,
     NewConnectionPrivilegeKind,
@@ -393,6 +394,7 @@ impl SelectAnchorId {
                 | Self::NewConnectionStandaloneSftpSecondaryManagedKey
                 | Self::NewConnectionJumpSavedConnection
                 | Self::NewConnectionRemoteDesktopSshGateway
+                | Self::NewConnectionBastion
                 | Self::NewConnectionJumpKeyAuthSource
                 | Self::NewConnectionJumpManagedKey
                 | Self::NewConnectionPrivilegeKind

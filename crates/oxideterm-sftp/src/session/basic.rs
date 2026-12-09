@@ -12,7 +12,26 @@ impl SftpSession {
     where
         O: SftpChannelOpener,
     {
+        Self::new_with_bastion(connection, session_id, None).await
+    }
+
+    /// Opens an SFTP session and completes a bastion handshake when one applies.
+    ///
+    /// A bastion appliance serves its own virtual tree until the caller hands
+    /// over the target credentials, so the handshake has to run before the
+    /// session's home directory is resolved.
+    pub async fn new_with_bastion<O>(
+        connection: O,
+        session_id: String,
+        bastion: Option<crate::bastion::BastionSftpLogin>,
+    ) -> Result<Self, SftpError>
+    where
+        O: SftpChannelOpener,
+    {
         let audit = connection.audit_context().map(|context| context.consumer());
+        // The handshake has to be resolved before the opener is moved into the
+        // channel factory.
+        let bastion = bastion.or_else(|| connection.bastion_login());
         info!("Opening SFTP subsystem for session {session_id}");
         // Store an erased channel factory so directory transfers can open
         // short-lived sibling SFTP channels without changing the public opener API.
@@ -21,6 +40,15 @@ impl SftpSession {
             Box::pin(async move { connection.open_sftp_channel().await })
         });
         let sftp = open_russh_sftp_session(&channel_factory).await?;
+        if let Some(login) = bastion {
+            crate::bastion::complete_bastion_sftp_login(&sftp, &login)
+                .await
+                .map_err(|error| {
+                    SftpError::ProtocolError(format!(
+                        "bastion file transfer handshake failed: {error:?}"
+                    ))
+                })?;
+        }
         let cwd = sftp
             .canonicalize(".")
             .await

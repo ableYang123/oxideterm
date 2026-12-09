@@ -57,6 +57,7 @@ use crate::{
 };
 
 mod gssapi;
+pub mod shell_login;
 mod totp;
 
 pub fn kerberos_credentials_available() -> bool {

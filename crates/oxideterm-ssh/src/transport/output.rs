@@ -74,6 +74,8 @@ impl SshOutputBatcher {
 struct SshSftpChannelOpener {
     // A cached session belongs to the registry entry and must not retain that entry in turn.
     transport: Arc<PooledSshConnection>,
+    // The bastion handshake this channel has to complete before it serves files.
+    bastion_login: Option<oxideterm_sftp::bastion::BastionSftpLogin>,
 }
 
 impl SshConnectionHandle {
@@ -83,7 +85,10 @@ impl SshConnectionHandle {
         let transport = self.physical::<PooledSshConnection>().ok_or_else(|| {
             SftpError::ChannelError("no active SSH connection is available for SFTP".into())
         })?;
-        let opener = SshSftpChannelOpener { transport };
+        let opener = SshSftpChannelOpener {
+            transport,
+            bastion_login: self.config().bastion_sftp_login.clone(),
+        };
         oxideterm_sftp::SftpSession::new(opener, self.connection_id().to_string()).await
     }
 }
@@ -91,6 +96,10 @@ impl SshConnectionHandle {
 impl SftpChannelOpener for SshSftpChannelOpener {
     fn audit_context(&self) -> Option<oxideterm_audit::AuditContext> {
         self.transport.audit.clone()
+    }
+
+    fn bastion_login(&self) -> Option<oxideterm_sftp::bastion::BastionSftpLogin> {
+        self.bastion_login.clone()
     }
 
     fn open_sftp_channel(

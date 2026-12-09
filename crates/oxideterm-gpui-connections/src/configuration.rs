@@ -200,6 +200,8 @@ pub fn form_from_saved_connection(
     form.legacy_ssh_compatibility = conn.options.legacy_ssh_compatibility;
     form.ssh_algorithms = conn.options.effective_ssh_algorithms();
     form.totp_credential_id = conn.options.totp_credential_id.clone();
+    form.bastion_profile_id = conn.options.bastion_profile_id.clone();
+    form.bastion_mode = conn.options.bastion_mode;
     form.connect_timeout_seconds = conn.options.effective_connect_timeout_seconds();
     form.connect_timeout_seconds_text = form.connect_timeout_seconds.to_string();
     form.keep_alive_interval_seconds = conn.options.effective_keep_alive_interval_seconds();
@@ -595,6 +597,8 @@ fn connection_draft_from_form_with_proxy_hop_prefix(
 ) -> ConnectionDraft {
     ConnectionDraft {
         totp_credential_id: form.totp_credential_id.clone(),
+        bastion_profile_id: form.bastion_profile_id.clone(),
+        bastion_mode: form.bastion_mode,
         // Both new and edited forms allow an omitted display name; storage requires a label.
         name: if form.name.trim().is_empty() {
             format!("{}@{}", form.username.trim(), form.host.trim())

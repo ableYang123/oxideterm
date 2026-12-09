@@ -117,6 +117,8 @@ fn supported(tab: SettingsTab, section: SettingsSectionId) -> bool {
                 | GeneralWindowBehavior
         ),
         SettingsTab::Portable => section == PortableRuntime,
+        // Bastion hosts live in the desktop connection store and its OS
+        // keychain, so the browser surface does not expose them.
         SettingsTab::Connections => section == ConnectionsKnownHosts,
         SettingsTab::Discovery => false,
         SettingsTab::Privilege => section == PrivilegeCredentials,

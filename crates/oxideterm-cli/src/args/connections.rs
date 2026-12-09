@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use clap::{Args, Subcommand, ValueEnum};
+use oxideterm_connections::BastionConnectionMode;
 
 use super::{JsonArgs, WriteArgs};
 
@@ -177,6 +178,14 @@ pub struct ConnectionDirectArgs {
     pub agent_forwarding: Option<bool>,
     #[arg(long, help = "Enable older SSH algorithms for this connection only")]
     pub legacy_ssh_compatibility: Option<bool>,
+    #[arg(long, help = "Bastion appliance that fronts this connection")]
+    pub bastion_profile_id: Option<String>,
+
+    #[arg(
+        long,
+        help = "How the connection reaches its target through the bastion"
+    )]
+    pub bastion_mode: Option<BastionConnectionModeArg>,
     #[arg(long, help = "Command to run after connecting")]
     pub post_connect_command: Option<String>,
     #[arg(long, help = "Remote directory to open for this connection")]
@@ -370,4 +379,23 @@ pub struct ConnectionsValidateArgs {
     pub strict: bool,
     #[arg(long, help = "Print machine-readable JSON output")]
     pub json: bool,
+}
+
+/// How a connection reaches its target through a bastion.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, ValueEnum)]
+#[value(rename_all = "kebab-case")]
+pub enum BastionConnectionModeArg {
+    /// The appliance connects straight to the target.
+    Direct,
+    /// The appliance shows its own menu and the user picks the target.
+    Menu,
+}
+
+impl From<BastionConnectionModeArg> for BastionConnectionMode {
+    fn from(value: BastionConnectionModeArg) -> Self {
+        match value {
+            BastionConnectionModeArg::Direct => BastionConnectionMode::Direct,
+            BastionConnectionModeArg::Menu => BastionConnectionMode::Menu,
+        }
+    }
 }

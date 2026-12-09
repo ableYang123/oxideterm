@@ -35,6 +35,7 @@ pub(in crate::workspace) use oxideterm_gpui_settings_view::appearance_page::{
 mod ai_page;
 mod appearance;
 mod background;
+mod bastion_page;
 mod cards;
 mod cli_companion;
 mod connections_page;

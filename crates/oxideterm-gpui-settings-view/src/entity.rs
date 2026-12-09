@@ -31,6 +31,7 @@ mod cli;
 mod completion;
 pub mod picker;
 pub use completion::SettingsCompletion;
+mod bastion;
 mod connections;
 mod known_hosts;
 mod network;
@@ -45,6 +46,7 @@ mod vault;
 use vault::VaultSettingsAction;
 pub use vault::{VaultPasswordDialogMode, VaultSettingsRequest};
 
+pub use bastion::{BastionDraft, BastionSnapshot, is_bastion_input};
 pub use connections::{ManagedKeyFileImportRequest, ManagedKeyPasteImportRequest};
 pub use known_hosts::KnownHostsState;
 pub use release_history::ReleaseHistoryRequest;
@@ -438,6 +440,10 @@ pub struct SettingsWorkspaceEntity {
     pub privilege_error: Option<String>,
     pub privilege_editor_open: bool,
     pub privilege_scope_id: Option<String>,
+    pub bastion_draft: BastionDraft,
+    pub bastion_error: Option<String>,
+    pub bastion_editor_open: bool,
+    pub bastion_pending_delete: Option<String>,
     pub cli_companion_status: Option<CliCompanionStatus>,
     pub cli_companion_loading: bool,
     pub cli_companion_error: Option<String>,
@@ -657,6 +663,10 @@ impl SettingsWorkspaceEntity {
             privilege_error: None,
             privilege_editor_open: false,
             privilege_scope_id: None,
+            bastion_draft: BastionDraft::default(),
+            bastion_error: None,
+            bastion_editor_open: false,
+            bastion_pending_delete: None,
             cli_companion_status: None,
             cli_companion_loading: false,
             cli_companion_error: None,
@@ -2306,6 +2316,14 @@ impl SettingsWorkspaceEntity {
                 Some(self.connection_import_master_password.as_str())
             }
             SettingsInput::KnownHostsSearch => Some(&self.known_hosts.query),
+            SettingsInput::BastionName => Some(&self.bastion_draft.name),
+            SettingsInput::BastionHost => Some(&self.bastion_draft.host),
+            SettingsInput::BastionPort => Some(&self.bastion_draft.port),
+            SettingsInput::BastionUsername => Some(&self.bastion_draft.username),
+            SettingsInput::BastionLoginPrefix => Some(&self.bastion_draft.login_prefix),
+            SettingsInput::BastionPassword => Some(&self.bastion_draft.password),
+            SettingsInput::BastionGroup => Some(&self.bastion_draft.group),
+            SettingsInput::BastionNotes => Some(&self.bastion_draft.notes),
             _ => None,
         }
     }
@@ -2392,6 +2410,14 @@ impl SettingsWorkspaceEntity {
             SettingsInput::ConnectionImportTargetGroup
             | SettingsInput::ConnectionImportMasterPassword
             | SettingsInput::KnownHostsSearch => true,
+            SettingsInput::BastionName
+            | SettingsInput::BastionHost
+            | SettingsInput::BastionPort
+            | SettingsInput::BastionUsername
+            | SettingsInput::BastionLoginPrefix
+            | SettingsInput::BastionPassword
+            | SettingsInput::BastionGroup
+            | SettingsInput::BastionNotes => true,
             _ => false,
         };
         if !can_focus {
@@ -2596,6 +2622,13 @@ impl SettingsWorkspaceEntity {
             | SettingsInput::TotpSecret
             | SettingsInput::TotpPattern
             | SettingsInput::TotpPeriod => self.totp_error = None,
+            SettingsInput::BastionName
+            | SettingsInput::BastionHost
+            | SettingsInput::BastionPort
+            | SettingsInput::BastionUsername
+            | SettingsInput::BastionPassword
+            | SettingsInput::BastionGroup
+            | SettingsInput::BastionNotes => self.bastion_error = None,
             _ => {}
         }
     }
@@ -2706,6 +2739,14 @@ impl SettingsWorkspaceEntity {
                 Some(&mut *self.connection_import_master_password)
             }
             SettingsInput::KnownHostsSearch => Some(&mut self.known_hosts.query),
+            SettingsInput::BastionName => Some(&mut self.bastion_draft.name),
+            SettingsInput::BastionHost => Some(&mut self.bastion_draft.host),
+            SettingsInput::BastionPort => Some(&mut self.bastion_draft.port),
+            SettingsInput::BastionUsername => Some(&mut self.bastion_draft.username),
+            SettingsInput::BastionLoginPrefix => Some(&mut self.bastion_draft.login_prefix),
+            SettingsInput::BastionPassword => Some(&mut self.bastion_draft.password),
+            SettingsInput::BastionGroup => Some(&mut self.bastion_draft.group),
+            SettingsInput::BastionNotes => Some(&mut self.bastion_draft.notes),
             _ => None,
         }
     }

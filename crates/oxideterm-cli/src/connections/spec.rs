@@ -4,14 +4,14 @@
 use std::{fs, io::Read};
 
 use oxideterm_connections::{
-    ConnectionStore, SaveConnectionRequest, SavedAuth, SavedConnection, SavedProxyHop,
-    SecretString, SshChannelStrategy,
+    BastionConnectionMode, ConnectionStore, SaveConnectionRequest, SavedAuth, SavedConnection,
+    SavedProxyHop, SecretString, SshChannelStrategy,
 };
 use serde::Deserialize;
 use zeroize::Zeroizing;
 
 use crate::{
-    args::{ConnectionAuthArg, ConnectionDirectArgs},
+    args::{BastionConnectionModeArg, ConnectionAuthArg, ConnectionDirectArgs},
     error::{CliError, CliResult},
 };
 
@@ -39,6 +39,10 @@ pub(super) struct ConnectionSpec {
     post_connect_command: Option<Option<String>>,
     default_project_directory: Option<Option<String>>,
     pre_connect_command: Option<Option<String>>,
+    /// Bastion appliance that fronts this connection.
+    bastion_profile_id: Option<Option<String>>,
+    /// How the connection reaches its target through the bastion.
+    bastion_mode: Option<BastionConnectionMode>,
 }
 
 #[derive(Deserialize)]
@@ -82,6 +86,10 @@ struct ConnectionProxyHopSpec {
     agent_forwarding: bool,
     #[serde(default)]
     legacy_ssh_compatibility: bool,
+    /// Bastion appliance that fronts this connection.
+    bastion_profile_id: Option<Option<String>>,
+    /// How the connection reaches its target through the bastion.
+    bastion_mode: Option<BastionConnectionMode>,
 }
 
 pub(super) fn read_connection_spec(path: &str, json: bool) -> CliResult<ConnectionSpec> {
@@ -128,6 +136,8 @@ pub(super) fn connection_spec_from_direct_args(
         post_connect_command: args.post_connect_command.map(Some),
         default_project_directory: args.default_project_directory.map(Some),
         pre_connect_command: args.pre_connect_command.map(Some),
+        bastion_profile_id: args.bastion_profile_id.map(Some),
+        bastion_mode: args.bastion_mode.map(BastionConnectionMode::from),
     }))
 }
 
@@ -182,6 +192,16 @@ pub(super) fn connection_request_from_spec(
             .unwrap_or_default(),
     };
     Ok(SaveConnectionRequest {
+        bastion_profile_id: spec.bastion_profile_id.unwrap_or_else(|| {
+            existing
+                .map(|connection| connection.options.bastion_profile_id.clone())
+                .unwrap_or(None)
+        }),
+        bastion_mode: spec.bastion_mode.unwrap_or_else(|| {
+            existing
+                .map(|connection| connection.options.bastion_mode)
+                .unwrap_or_default()
+        }),
         totp_credential_id: if spec.clear_totp_credential {
             None
         } else if let Some(query) = spec.totp_credential {

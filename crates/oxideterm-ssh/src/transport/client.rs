@@ -2064,6 +2064,9 @@ impl SshTransportClient {
         let task_session_id = session_id.clone();
         let x11_forwarding = request_config.x11_forwarding();
         let shell_config = request_config.config();
+        // Capture the bastion credentials before the config is dropped, so the
+        // shell channel can still answer the appliance's own login prompts.
+        let shell_login_credentials = shell_config.shell_login.clone();
         let (cols, rows) = dimensions.unwrap_or((shell_config.cols, shell_config.rows));
         let deferred_pty = cols == 0 || rows == 0;
         let initial_cols = cols.clamp(1, 500);
@@ -2238,6 +2241,11 @@ impl SshTransportClient {
             drop(early);
             *task_x11_status.lock() = forwarding_status;
             task_shell_started.store(true, Ordering::Release);
+            // A bastion appliance asks for the target account on the terminal
+            // itself, after the SSH handshake completed. Arm the responder only
+            // now that the shell exists, so its prompts cannot be mistaken for
+            // earlier handshake output.
+            let mut shell_login = shell_login_credentials.map(crate::transport::shell_login::ShellLoginAutomation::new);
             let callback = output_tx.activity_callback.read().clone();
             if let Some(callback) = callback {
                 callback();
@@ -2399,6 +2407,23 @@ impl SshTransportClient {
                     message = channel.wait(), if pending_output.is_none() && !remote_closed => {
                         match message {
                             Some(ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, ext: 1 }) => {
+                                // Answer a bastion's in-shell login prompt before the
+                                // bytes reach the terminal, so the reply never
+                                // appears in the local buffer or a session recording.
+                                if let Some(automation) = shell_login.as_mut()
+                                    && let Some(reply) = automation.observe(&data)
+                                {
+                                    if let Err(error) = channel.data(reply.as_slice()).await {
+                                        mark_transport_lost(format!(
+                                            "shell login response write failed: {error}"
+                                        ))
+                                        .await;
+                                        break;
+                                    }
+                                    if automation.complete() {
+                                        shell_login = None;
+                                    }
+                                }
                                 if output_batcher.push(&data)
                                     && let Some(bytes) = output_batcher.take_flush()
                                 {

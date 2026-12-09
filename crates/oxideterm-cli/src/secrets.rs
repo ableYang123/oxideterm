@@ -9,7 +9,9 @@ use std::{
 use oxideterm_ai::AiProviderKeyStore;
 use oxideterm_audit::{AuditCategory, AuditContext, AuditEvidence, AuditOperation, AuditOutcome};
 use oxideterm_cloud_sync::{secret_keys, secrets::CloudSyncKeychainSecretProvider};
-use oxideterm_connections::{ConnectionStore, SaveConnectionRequest, SavedAuth, SecretString};
+use oxideterm_connections::{
+    BastionConnectionMode, ConnectionStore, SaveConnectionRequest, SavedAuth, SecretString,
+};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -553,6 +555,8 @@ fn write_connection_secret(
         .upsert(SaveConnectionRequest {
             pre_connect_command,
             totp_credential_id: None,
+            bastion_profile_id: None,
+            bastion_mode: BastionConnectionMode::default(),
             id: Some(connection.id),
             name: connection.name,
             group: connection.group,

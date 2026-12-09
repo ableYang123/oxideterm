@@ -1411,6 +1411,64 @@ impl ConnectionFormView {
         .into_any_element()
     }
 
+    pub(super) fn render_bastion_select(
+        &self,
+        selected_id: Option<&str>,
+        mode: BastionConnectionMode,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let bastions = self.environment.bastions.clone();
+        let selected_label = match selected_id {
+            Some(id) => bastions
+                .iter()
+                .find(|bastion| bastion.id == id)
+                .map(|bastion| {
+                    format!(
+                        "{} · {}@{}:{}",
+                        bastion.name, bastion.username, bastion.host, bastion.port
+                    )
+                })
+                .unwrap_or_else(|| self.i18n.t("ssh.form.bastion_none")),
+            None => self.i18n.t("ssh.form.bastion_none"),
+        };
+        let trigger = self.render_new_connection_select_control(
+            NewConnectionSelect::Bastion,
+            selected_label,
+            selected_id.is_none(),
+            false,
+            cx,
+        );
+        // The mode only matters once an appliance is selected.
+        let mode_row = selected_id.is_some().then(|| {
+            self.render_connection_switch_row(
+                "ssh-bastion-menu-mode",
+                self.i18n.t("ssh.form.bastion_menu_mode"),
+                mode == BastionConnectionMode::Menu,
+                false,
+                |form| {
+                    form.bastion_mode = match form.bastion_mode {
+                        BastionConnectionMode::Direct => BastionConnectionMode::Menu,
+                        BastionConnectionMode::Menu => BastionConnectionMode::Direct,
+                    };
+                },
+                cx,
+            )
+        });
+
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .child(form_field(
+                &self.tokens,
+                self.i18n.t("ssh.form.bastion"),
+                trigger,
+            ))
+            .child(self.render_connection_hint(self.i18n.t("ssh.form.bastion_hint")))
+            .when_some(mode_row, |content, row| content.child(row))
+            .into_any_element()
+    }
+
     pub(super) fn render_remote_desktop_ssh_gateway_select(
         &self,
         selected_id: Option<&str>,
@@ -1519,6 +1577,7 @@ impl ConnectionFormView {
                     | NewConnectionSelect::JumpSavedConnection
                     | NewConnectionSelect::TunnelHost
                     | NewConnectionSelect::RemoteDesktopSshGateway
+                    | NewConnectionSelect::Bastion
                     | NewConnectionSelect::JumpKeyAuthSource
                     | NewConnectionSelect::UpstreamProxyPolicy
                     | NewConnectionSelect::UpstreamProxyProtocol
