@@ -1334,6 +1334,12 @@ impl SshConnectionRegistry {
     }
 
     fn maybe_spawn_remote_env_detection(&self, entry: Arc<ConnectionEntry>) {
+        // A bastion appliance grants a single session per authenticated
+        // connection, so a probe that opens a second channel would take the
+        // visible terminal's session and fail the whole login.
+        if entry.config.is_bastion {
+            return;
+        }
         let runtime = self
             .inner
             .idle_task_runtime
@@ -2573,6 +2579,50 @@ impl Default for SshConnectionRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bastion_connection_never_starts_the_environment_probe() {
+        // A bastion appliance grants a single session per authenticated
+        // connection. The probe opens a second channel, which would take the
+        // visible terminal's session and fail the whole login.
+        let registry = SshConnectionRegistry::default();
+        let mut config = SshConfig::password("192.0.2.10", 22, "BASTION_ACCOUNT", "secret");
+        config.is_bastion = true;
+        let entry = Arc::new(ConnectionEntry::new_with_key(
+            config,
+            "bastion".to_string(),
+            Arc::new(RwLock::new(ConnectionPoolConfig::default())),
+            false,
+            None,
+        ));
+
+        registry.maybe_spawn_remote_env_detection(entry.clone());
+
+        assert!(
+            !entry.remote_env_detection_started.load(Ordering::Acquire),
+            "a bastion connection must not open a probe channel"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_ordinary_connection_still_starts_the_environment_probe() {
+        let registry = SshConnectionRegistry::default();
+        let config = SshConfig::password("target", 22, "operator", "secret");
+        let entry = Arc::new(ConnectionEntry::new_with_key(
+            config,
+            "ordinary".to_string(),
+            Arc::new(RwLock::new(ConnectionPoolConfig::default())),
+            false,
+            None,
+        ));
+
+        registry.maybe_spawn_remote_env_detection(entry.clone());
+
+        assert!(
+            entry.remote_env_detection_started.load(Ordering::Acquire),
+            "an ordinary connection must keep detecting its environment"
+        );
+    }
 
     #[tokio::test]
     async fn shell_only_otp_server_keeps_sampling_on_shared_connection_despite_command_echo() {

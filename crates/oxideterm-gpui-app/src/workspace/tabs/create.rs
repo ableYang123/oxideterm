@@ -286,6 +286,9 @@ fn refresh_saved_node_credentials(
     // armed on the live node as well, otherwise the appliance's own login
     // prompts would go unanswered.
     config.shell_login = requested.shell_login.clone();
+    // The appliance grants a single session per authenticated connection, so a
+    // refreshed node must keep refusing the registry's probe channel.
+    config.is_bastion = requested.is_bastion;
     copy_host_key_policy(&mut config, requested);
     let action_config = config.clone();
     node_router.upsert_node_with_origin(node_id.clone(), config, runtime_snapshot.origin);

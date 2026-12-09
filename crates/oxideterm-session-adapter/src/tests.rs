@@ -637,6 +637,9 @@ fn a_bastion_fronts_the_ssh_endpoint_and_answers_the_target_prompt() {
         other => panic!("expected password auth, got {other:?}"),
     }
     assert!(config.legacy_ssh_compatibility);
+    // The appliance grants a single session per authenticated connection, so
+    // the transport must be told that no probe channel may be opened.
+    assert!(config.is_bastion);
 
     // Neither secret may reach a diagnostic dump.
     assert!(!format!("{config:?}").contains("target-secret"));

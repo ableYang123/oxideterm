@@ -399,6 +399,15 @@ pub fn build_ssh_config(
         }
     });
     form.confirm_login_credential_endpoints();
+    // Resolve the bastion responder before the literal consumes `auth`.
+    let shell_login = shell_login_from_form(store, form, &auth);
+    let bastion_sftp_login = bastion_sftp_login_from_form(store, form, &auth);
+    // A bastion appliance terminates the SSH handshake itself, so the transport
+    // dials the appliance and authenticates as the appliance's own account.
+    let bastion_endpoint = bastion_endpoint_from_form(store, form, i18n)?;
+    // The handshake terminates on the appliance, which grants a single session
+    // per authenticated connection.
+    let is_bastion = bastion_endpoint.is_some();
     let (config_host, config_port, config_username, config_auth, config_legacy) =
         match bastion_endpoint {
             Some((bastion_host, bastion_port, bastion_username, bastion_auth, bastion_legacy)) => (
@@ -447,6 +456,7 @@ pub fn build_ssh_config(
             .then(|| form.pre_connect_command.trim().to_string()),
         shell_login,
         bastion_sftp_login,
+        is_bastion,
         ..SshConfig::default()
     };
     if !config.discovery_login_matches_source() {
@@ -1503,6 +1513,9 @@ mod runtime_save_tests {
         assert_eq!(config.port, 22);
         assert_eq!(config.username, "BASTION_ACCOUNT#UTF-8#477#SSH#");
         assert!(config.legacy_ssh_compatibility);
+        // The appliance grants a single session per authenticated connection,
+        // so the transport must be told that no probe channel may be opened.
+        assert!(config.is_bastion);
         match &config.auth {
             AuthMethod::Password { password, .. } => {
                 assert_eq!(password.as_str(), "bastion-secret");

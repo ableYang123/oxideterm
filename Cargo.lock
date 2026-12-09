@@ -8858,6 +8858,7 @@ dependencies = [
  "oxideterm-sftp",
  "oxideterm-ssh",
  "oxideterm-terminal",
+ "tokio",
 ]
 
 [[package]]

@@ -105,7 +105,11 @@ impl SftpRemoteBackend {
         else {
             return Err("SFTP backend is not node-backed".to_string());
         };
-        if !channel_strategy.requires_dedicated_consumers() {
+        // A bastion appliance grants a single session per authenticated
+        // connection, so the file channel needs a connection of its own.
+        let needs_dedicated =
+            channel_strategy.requires_dedicated_consumers() || self.node_is_bastion(node_id);
+        if !needs_dedicated {
             return router
                 .resolve_connection(node_id)
                 .await
@@ -140,6 +144,16 @@ impl SftpRemoteBackend {
         // failed transport replaces it; individual SFTP views only borrow it.
         *slot = Some(lease);
         Ok(handle)
+    }
+
+    /// Whether the node's transport terminates on a bastion appliance.
+    fn node_is_bastion(&self, node_id: &NodeId) -> bool {
+        let Self::Node { router, .. } = self else {
+            return false;
+        };
+        router
+            .node_runtime_snapshot(node_id)
+            .is_some_and(|snapshot| snapshot.config.is_bastion)
     }
 
     async fn resolve_connection(&self) -> Result<SshConnectionHandle, String> {
@@ -185,7 +199,11 @@ impl SftpRemoteBackend {
                 prompt_handler,
                 managed_key_resolver,
                 ..
-            } if channel_strategy.requires_dedicated_consumers() => {
+            } if channel_strategy.requires_dedicated_consumers()
+                || self.node_is_bastion(node_id) =>
+            {
+                // A bastion appliance grants a single session per authenticated
+                // connection, so a transfer needs a connection of its own.
                 let consumer = ConnectionConsumer::Sftp(format!(
                     "{}:transfer:{}",
                     node_id.0,

@@ -192,6 +192,14 @@ pub struct SshConfig {
     /// switches to the target once the caller hands over the account.
     #[serde(skip)]
     pub bastion_sftp_login: Option<oxideterm_sftp::bastion::BastionSftpLogin>,
+    /// True when the transport terminates on a bastion appliance rather than on
+    /// the target itself.
+    ///
+    /// Such an appliance grants a single session per authenticated connection,
+    /// so the connection must not open additional channels behind the visible
+    /// terminal.
+    #[serde(skip)]
+    pub is_bastion: bool,
 }
 
 impl fmt::Debug for SshConfig {
@@ -739,6 +747,7 @@ impl Default for SshConfig {
             pre_connect_completed: false,
             shell_login: None,
             bastion_sftp_login: None,
+            is_bastion: false,
         }
     }
 }

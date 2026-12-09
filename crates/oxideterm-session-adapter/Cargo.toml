@@ -16,6 +16,7 @@ oxideterm-terminal = { path = "../oxideterm-terminal" }
 
 [dev-dependencies]
 chrono.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 
 [target.'cfg(not(target_os = "macos"))'.dev-dependencies]
 keyring.workspace = true

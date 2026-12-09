@@ -500,6 +500,9 @@ fn apply_bastion_endpoint(
             config.username = username;
             config.auth = auth;
             config.legacy_ssh_compatibility = legacy_ssh_compatibility;
+            // The handshake terminates on the appliance, which grants a single
+            // session per authenticated connection.
+            config.is_bastion = true;
             true
         }
         Err(_) => false,
