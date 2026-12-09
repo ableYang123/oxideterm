@@ -47,6 +47,9 @@ docs/remote-agent-terminal-awareness-design.md
 docs/development/benchmarks/mixed-text-2026-09-11.md
 docs/media/social/
 docs/development/kitty-graphics-compatibility.md
+# Bastion appliance plans (contain internal host addresses)
+docs/development/bastion-login-plan.md
+docs/development/bastion-login-string-plan.md
 .agents/skills/hallmark/*
 # Local agent skills
 /.agents/skills/impeccable/
