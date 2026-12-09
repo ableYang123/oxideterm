@@ -50,6 +50,8 @@ docs/development/kitty-graphics-compatibility.md
 # Bastion appliance plans (contain internal host addresses)
 docs/development/bastion-login-plan.md
 docs/development/bastion-login-string-plan.md
+docs/development/bastion.md
+docs/development/zh-Hans/bastion.md
 .agents/skills/hallmark/*
 # Local agent skills
 /.agents/skills/impeccable/
