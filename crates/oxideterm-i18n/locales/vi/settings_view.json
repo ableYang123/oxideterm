@@ -33,7 +33,7 @@
       "legacy_ssh_compatibility_hint": "Cho phép các thuật toán SSH RSA và SHA-1 cũ cho các thiết bị từ chối thuật toán mới.",
       "invalid_profile": "Hãy nhập tên, máy chủ, cổng và tên đăng nhập trước khi lưu.",
       "save_failed": "Không thể lưu máy chủ bastion: {{error}}",
-      "login_prefix": "Tiền tố chuỗi đăng nhập",
+      "login_prefix": "Tài khoản thiết bị",
       "login_prefix_placeholder": "BASTION_ACCOUNT",
       "charset": "Bộ ký tự"
     },

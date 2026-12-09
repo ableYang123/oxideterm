@@ -33,7 +33,7 @@
       "legacy_ssh_compatibility_hint": "Autorise les algorithmes SSH RSA et SHA-1 hérités pour les équipements refusant les algorithmes modernes.",
       "invalid_profile": "Renseignez le nom, l’hôte, le port et le nom d’utilisateur avant d’enregistrer.",
       "save_failed": "Impossible d’enregistrer l’hôte bastion : {{error}}",
-      "login_prefix": "Préfixe de la chaîne de connexion",
+      "login_prefix": "Compte de l'appareil",
       "login_prefix_placeholder": "BASTION_ACCOUNT",
       "charset": "Jeu de caractères"
     },

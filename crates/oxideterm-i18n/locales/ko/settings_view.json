@@ -33,7 +33,7 @@
       "legacy_ssh_compatibility_hint": "최신 알고리즘을 거부하는 장비를 위해 구형 RSA 및 SHA-1 SSH 알고리즘을 허용합니다.",
       "invalid_profile": "저장하기 전에 이름, 호스트, 포트, 사용자 이름을 입력하세요.",
       "save_failed": "배스천 호스트를 저장하지 못했습니다: {{error}}",
-      "login_prefix": "로그인 문자열 접두사",
+      "login_prefix": "어플라이언스 계정",
       "login_prefix_placeholder": "BASTION_ACCOUNT",
       "charset": "문자 집합"
     },

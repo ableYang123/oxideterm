@@ -33,7 +33,7 @@
       "legacy_ssh_compatibility_hint": "Consente gli algoritmi SSH RSA e SHA-1 legacy per i dispositivi che rifiutano quelli moderni.",
       "invalid_profile": "Inserisci nome, host, porta e nome utente prima di salvare.",
       "save_failed": "Impossibile salvare l’host bastion: {{error}}",
-      "login_prefix": "Prefisso della stringa di accesso",
+      "login_prefix": "Account del dispositivo",
       "login_prefix_placeholder": "BASTION_ACCOUNT",
       "charset": "Set di caratteri"
     },

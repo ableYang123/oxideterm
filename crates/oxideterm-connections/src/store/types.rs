@@ -1296,6 +1296,9 @@ pub struct BastionProfile {
     ///
     /// The appliance builds its login string from this prefix, the charset and
     /// the resource id the connection carries.
+    ///
+    /// The value is the appliance's own account name, which the appliance
+    /// expects as the first segment of the login string.
     #[serde(default = "default_bastion_login_prefix")]
     pub login_prefix: String,
     /// Character set the appliance expects for the session.
@@ -1388,6 +1391,9 @@ impl BastionTransport {
 /// where the resource is the id the user typed into the connection's address
 /// field. The menu mode sends only the prefix, which makes the appliance show
 /// its own selection menu.
+///
+/// The prefix is the appliance's account name; it is the first segment of the
+/// login string and the account the appliance authenticates.
 pub fn bastion_login_string(
     prefix: &str,
     charset: BastionCharset,

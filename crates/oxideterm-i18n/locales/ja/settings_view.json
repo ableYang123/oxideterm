@@ -33,7 +33,7 @@
       "legacy_ssh_compatibility_hint": "新しいアルゴリズムを拒否する機器向けに、古い RSA や SHA-1 の SSH アルゴリズムを許可します。",
       "invalid_profile": "保存する前に名前、ホスト、ポート、ユーザー名を入力してください。",
       "save_failed": "bastion ホストを保存できませんでした: {{error}}",
-      "login_prefix": "ログイン文字列の接頭辞",
+      "login_prefix": "アプライアンスアカウント",
       "login_prefix_placeholder": "BASTION_ACCOUNT",
       "charset": "文字セット"
     },

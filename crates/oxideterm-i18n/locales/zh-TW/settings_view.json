@@ -33,7 +33,7 @@
       "legacy_ssh_compatibility_hint": "允許使用舊版 RSA 與 SHA-1 SSH 演算法，適用於僅支援舊演算法的裝置。",
       "invalid_profile": "請先填寫名稱、主機、連接埠與使用者名稱再儲存。",
       "save_failed": "儲存堡壘機失敗：{{error}}",
-      "login_prefix": "登入串前綴",
+      "login_prefix": "堡壘機帳號",
       "login_prefix_placeholder": "BASTION_ACCOUNT",
       "charset": "字元集"
     },

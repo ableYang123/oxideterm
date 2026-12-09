@@ -33,7 +33,7 @@
       "legacy_ssh_compatibility_hint": "允许使用旧版 RSA 与 SHA-1 SSH 算法，适用于只支持旧算法的设备。",
       "invalid_profile": "请先填写名称、主机、端口和用户名再保存。",
       "save_failed": "保存堡垒机失败：{{error}}",
-      "login_prefix": "登录串前缀",
+      "login_prefix": "堡垒机账号",
       "login_prefix_placeholder": "BASTION_ACCOUNT",
       "charset": "字符集"
     },

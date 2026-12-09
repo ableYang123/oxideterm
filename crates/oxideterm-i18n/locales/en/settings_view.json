@@ -33,7 +33,7 @@
       "legacy_ssh_compatibility_hint": "Allows legacy RSA and SHA-1 SSH algorithms for appliances that reject the modern ones.",
       "invalid_profile": "Enter a name, host, port, and username before saving.",
       "save_failed": "Could not save the bastion host: {{error}}",
-      "login_prefix": "Login string prefix",
+      "login_prefix": "Appliance account",
       "login_prefix_placeholder": "BASTION_ACCOUNT",
       "charset": "Character set"
     },

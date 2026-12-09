@@ -615,7 +615,7 @@ mod tests {
                 (SettingsInput::BastionName, "Bastion"),
                 (SettingsInput::BastionHost, "192.0.2.10"),
                 (SettingsInput::BastionPort, "22"),
-                (SettingsInput::BastionUsername, "BASTION_ACCOUNT#UTF-8#477#SSH#"),
+                (SettingsInput::BastionUsername, "BASTION_ACCOUNT"),
             ] {
                 state.settings_focused_input = Some(input);
                 // The port field starts with its default, so the replacement
@@ -645,7 +645,7 @@ mod tests {
         assert_eq!(profile.name, "Bastion");
         assert_eq!(profile.host, "192.0.2.10");
         assert_eq!(profile.port, 22);
-        assert_eq!(profile.username, "BASTION_ACCOUNT#UTF-8#477#SSH#");
+        assert_eq!(profile.username, "BASTION_ACCOUNT");
         assert!(profile.legacy_ssh_compatibility);
         // The typed secret never reaches the persisted document.
         assert!(profile.password_keychain_id.is_none());
