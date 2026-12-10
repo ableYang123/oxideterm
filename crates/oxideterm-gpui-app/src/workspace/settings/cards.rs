@@ -335,7 +335,7 @@ impl WorkspaceApp {
             SettingsInput::BastionName
             | SettingsInput::BastionHost
             | SettingsInput::BastionPort
-            | SettingsInput::BastionUsername
+            | SettingsInput::BastionAccount
             | SettingsInput::BastionPassword
             | SettingsInput::BastionGroup
             | SettingsInput::BastionNotes => {}

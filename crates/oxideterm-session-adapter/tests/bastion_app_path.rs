@@ -8,9 +8,14 @@
 //! yields the config, the registry owns the transport, and the terminal opens
 //! on it.
 //!
-//! The appliance allows one session at a time and takes a moment to release a
-//! finished one, so these tests must run one at a time with a pause between
-//! them:
+//! The appliance allows one interactive session at a time and keeps the
+//! previous one for a while after it ends. A connection that starts too soon
+//! gets a session that prints the prompts but never answers them, so a test
+//! cannot tell a refused session from a working one by its output alone.
+//! Each test therefore opens its session, and waits for the appliance to
+//! answer the prompts before it checks anything.
+//!
+//! The tests share the appliance, so they must run one at a time:
 //!
 //! ```text
 //! cargo test -p oxideterm-session-adapter --test bastion_app_path -- \
@@ -23,8 +28,11 @@ use oxideterm_connections::ConnectionStore;
 use oxideterm_session_adapter::ssh_config_from_saved_connection;
 use oxideterm_settings::PersistedSettings;
 use oxideterm_ssh::{
-    ConnectionConsumer, ConnectionPoolConfig, SshConnectionRegistry, SshTransportClient,
+    ConnectionConsumer, ConnectionPoolConfig, SshConfig, SshConnectionRegistry, SshTransportClient,
 };
+
+/// How long one attempt waits for the appliance to answer.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(40);
 
 fn store_path() -> std::path::PathBuf {
     let base = std::env::var("APPDATA").unwrap_or_default();
@@ -33,18 +41,38 @@ fn store_path() -> std::path::PathBuf {
         .join("connections.json")
 }
 
+fn bastion_config(store: &ConnectionStore) -> SshConfig {
+    let connection = store
+        .get("8f0489f8-d3bb-4e13-87c1-31f1dba0730a")
+        .expect("bastion connection should exist");
+    // The application builds its transport from the saved connection.
+    ssh_config_from_saved_connection(store, &PersistedSettings::default(), connection)
+        .expect("the saved connection should yield a config")
+}
+
+/// Reads the terminal output until it contains the marker.
+macro_rules! read_until {
+    ($handle:expr, $marker:expr) => {{
+        let mut output = String::new();
+        let deadline = std::time::Instant::now() + PROBE_TIMEOUT;
+        while std::time::Instant::now() < deadline {
+            match $handle.output_rx.try_recv() {
+                Ok(chunk) => output.push_str(&String::from_utf8_lossy(&chunk)),
+                Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
+            }
+            if output.contains($marker) {
+                break;
+            }
+        }
+        output
+    }};
+}
+
 #[tokio::test]
 #[ignore = "requires a reachable bastion appliance"]
 async fn the_applications_own_bastion_path_reaches_the_target() {
     let store = ConnectionStore::load(store_path()).expect("store should load");
-    let connection = store
-        .get("8f0489f8-d3bb-4e13-87c1-31f1dba0730a")
-        .expect("bastion connection should exist");
-
-    // The application builds its transport from the saved connection.
-    let config =
-        ssh_config_from_saved_connection(&store, &PersistedSettings::default(), connection)
-            .expect("the saved connection should yield a config");
+    let config = bastion_config(&store);
 
     let registry = SshConnectionRegistry::new(ConnectionPoolConfig::default());
     let mut handle = SshTransportClient::new(config)
@@ -52,17 +80,9 @@ async fn the_applications_own_bastion_path_reaches_the_target() {
         .await
         .expect("the pooled bastion shell channel should open");
 
-    let mut output = String::new();
-    let deadline = std::time::Instant::now() + Duration::from_secs(40);
-    while std::time::Instant::now() < deadline {
-        match handle.output_rx.try_recv() {
-            Ok(chunk) => output.push_str(&String::from_utf8_lossy(&chunk)),
-            Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
-        }
-        if output.contains("root@") {
-            break;
-        }
-    }
+    // The appliance answers the prompts only once it accepts the session, so
+    // the reply decides whether the session works.
+    let output = read_until!(handle, "root@");
 
     println!("--- application path output ---\n{output}\n--- end ---");
     assert!(
@@ -79,13 +99,7 @@ async fn the_applications_own_bastion_path_reaches_the_target() {
 #[ignore = "requires a reachable bastion appliance"]
 async fn the_applications_own_bastion_path_transfers_files() {
     let store = ConnectionStore::load(store_path()).expect("store should load");
-    let connection = store
-        .get("8f0489f8-d3bb-4e13-87c1-31f1dba0730a")
-        .expect("bastion connection should exist");
-
-    let config =
-        ssh_config_from_saved_connection(&store, &PersistedSettings::default(), connection)
-            .expect("the saved connection should yield a config");
+    let config = bastion_config(&store);
 
     let registry = SshConnectionRegistry::new(ConnectionPoolConfig::default());
     let handle = SshTransportClient::new(config)
@@ -113,16 +127,8 @@ async fn the_applications_own_bastion_path_transfers_files() {
 #[tokio::test]
 #[ignore = "requires a reachable bastion appliance"]
 async fn a_bastion_transfers_files_while_the_terminal_holds_the_session() {
-    // The appliance grants a single session per authenticated connection, so
-    // the file channel needs a connection of its own once the terminal is up.
     let store = ConnectionStore::load(store_path()).expect("store should load");
-    let connection = store
-        .get("8f0489f8-d3bb-4e13-87c1-31f1dba0730a")
-        .expect("bastion connection should exist");
-
-    let config =
-        ssh_config_from_saved_connection(&store, &PersistedSettings::default(), connection)
-            .expect("the saved connection should yield a config");
+    let config = bastion_config(&store);
 
     let registry = SshConnectionRegistry::new(ConnectionPoolConfig::default());
 
@@ -134,17 +140,7 @@ async fn a_bastion_transfers_files_while_the_terminal_holds_the_session() {
         )
         .await
         .expect("the pooled bastion shell channel should open");
-    let mut terminal_output = String::new();
-    let deadline = std::time::Instant::now() + Duration::from_secs(40);
-    while std::time::Instant::now() < deadline {
-        match terminal.output_rx.try_recv() {
-            Ok(chunk) => terminal_output.push_str(&String::from_utf8_lossy(&chunk)),
-            Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
-        }
-        if terminal_output.contains("root@") {
-            break;
-        }
-    }
+    let terminal_output = read_until!(terminal, "root@");
     assert!(
         terminal_output.contains("[root@"),
         "the target shell should be reachable, got: {terminal_output}"

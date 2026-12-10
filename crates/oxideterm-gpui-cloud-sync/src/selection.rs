@@ -1910,6 +1910,8 @@ mod tests {
                 totp_credentials: Vec::new(),
                 local_terminal_profiles: Vec::new(),
                 local_terminal_tombstones: Vec::new(),
+                bastion_profiles: Vec::new(),
+                bastion_tombstones: Vec::new(),
                 revision: "empty-connections".to_string(),
                 exported_at: "2026-08-21T00:00:00Z".to_string(),
                 records: Vec::new(),

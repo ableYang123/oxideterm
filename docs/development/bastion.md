@@ -38,6 +38,12 @@ the appliance's own account name, which it also accepts on its own; the
 charset and the account live on the appliance profile, so a new appliance
 needs no code change.
 
+The appliance profile carries **one** account field. Earlier releases wrote the
+same value twice, once as `username` and once as `login_prefix`, and used the
+two names for different things; both names still resolve to the single
+`BastionProfile::account` field, so an existing store file keeps working
+without a rewrite.
+
 `bastion_login_string` in [`store/types.rs`](../../crates/oxideterm-connections/src/store/types.rs)
 is the only place that builds the string. It is a pure function, so the
 combinations are cheap to test: direct or menu mode, SSH or SFTP, UTF-8 or GBK.
@@ -83,6 +89,15 @@ the second one reaches the target device. `ShellLoginCredentials` therefore
 carries both secrets, and the responder answers the account once and the
 password within a bounded budget so a rejected secret is never resent
 forever.
+
+So the appliance profile's password field holds the **appliance's** secret,
+and the target device keeps its own secret on the target connection. The
+target account and the target password are not stored on the profile.
+
+The file-transfer handshake is different: its password placeholder takes the
+**target** password, not the appliance's. Renaming that placeholder with the
+appliance secret fails, which is why the transfer path reads the target
+connection's password while the terminal path reads the profile's.
 
 The responder observes the channel output before the bytes reach the
 terminal, so a typed password never enters the local buffer, a session
@@ -195,9 +210,7 @@ already holds the secret, so the credential is not fetched twice.
 
 Both secrets are `Zeroizing`. The renamed password in the SFTP handshake
 appears in the protocol frames, so it must not reach a log line, a diagnostic
-dump or an audit record.
-
-## A missing appliance secret must stop the connection
+dump or an audit record.## A missing appliance secret must stop the connection
 
 The handshake terminates on the appliance, so continuing after the appliance
 secret is missing would dial the target directly and bypass the appliance.

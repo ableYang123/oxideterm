@@ -182,6 +182,7 @@ pub(super) fn test_connection_store_with_agent_connection(
             pre_connect_command: None,
             totp_credential_id: None,
             bastion_profile_id: None,
+            bastion_mode: Default::default(),
             id: Some("conn-1".to_string()),
             name: "Home".to_string(),
             group: None,

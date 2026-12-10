@@ -182,7 +182,7 @@ fn bastion_endpoint_from_form(
         bastion.host.clone(),
         bastion.port,
         bastion_login_string(
-            &bastion.login_prefix,
+            &bastion.account,
             bastion.charset,
             &form.host,
             BastionTransport::Ssh,
@@ -380,12 +380,6 @@ pub fn build_ssh_config(
     } else {
         fallback_auth
     };
-    // Resolve the bastion responder before the literal consumes `auth`.
-    let shell_login = shell_login_from_form(store, form, &auth);
-    let bastion_sftp_login = bastion_sftp_login_from_form(store, form, &auth);
-    // A bastion appliance terminates the SSH handshake itself, so the transport
-    // dials the appliance and authenticates as the appliance's own account.
-    let bastion_endpoint = bastion_endpoint_from_form(store, form, i18n)?;
     let proxy_chain = if proxy_command.is_some() {
         None
     } else {
@@ -1482,7 +1476,7 @@ mod runtime_save_tests {
         let mut file = NamedTempFile::new().unwrap();
         // The legacy inline value avoids invoking the operating system keychain.
         file.write_all(
-            br#"{"connections":[],"groups":[],"bastion_profiles":[{"id":"bastion-1","name":"Bastion","host":"192.0.2.10","port":22,"username":"BASTION_ACCOUNT#UTF-8#477#SSH#","password_keychain_id":"bastion-1","legacy_ssh_compatibility":true,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]}"#,
+            br#"{"connections":[],"groups":[],"bastion_profiles":[{"id":"bastion-1","name":"Bastion","host":"192.0.2.10","port":22,"account":"BASTION_ACCOUNT","password_keychain_id":"bastion-1","legacy_ssh_compatibility":true,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]}"#,
         )
         .unwrap();
         let mut store = ConnectionStore::load_read_only(file.path()).unwrap();
@@ -1535,7 +1529,7 @@ mod runtime_save_tests {
     fn a_selected_bastion_without_a_secret_stops_instead_of_dialing_the_target() {
         let mut file = NamedTempFile::new().unwrap();
         file.write_all(
-            br#"{"connections":[],"groups":[],"bastion_profiles":[{"id":"bastion-1","name":"Bastion","host":"192.0.2.10","port":22,"username":"operator","legacy_ssh_compatibility":true,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]}"#,
+            br#"{"connections":[],"groups":[],"bastion_profiles":[{"id":"bastion-1","name":"Bastion","host":"192.0.2.10","port":22,"account":"operator","legacy_ssh_compatibility":true,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]}"#,
         )
         .unwrap();
         let store = ConnectionStore::load_read_only(file.path()).unwrap();

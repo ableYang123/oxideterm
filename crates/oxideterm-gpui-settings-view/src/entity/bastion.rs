@@ -10,9 +10,9 @@ pub struct BastionDraft {
     pub name: String,
     pub host: String,
     pub port: String,
-    pub username: String,
-    /// Login-string prefix the appliance builds its session string from.
-    pub login_prefix: String,
+    /// The appliance's own account, which is also the login string's first
+    /// segment.
+    pub account: String,
     /// Character set segment of the login string.
     pub charset: BastionCharset,
     pub password: Zeroizing<String>,
@@ -31,8 +31,7 @@ impl Default for BastionDraft {
             name: String::new(),
             host: String::new(),
             port: "22".to_string(),
-            username: String::new(),
-            login_prefix: "BASTION_ACCOUNT".to_string(),
+            account: "BASTION_ACCOUNT".to_string(),
             charset: BastionCharset::Utf8,
             password: Zeroizing::new(String::new()),
             group: String::new(),
@@ -50,8 +49,7 @@ pub struct BastionSnapshot {
     pub name: String,
     pub host: String,
     pub port: String,
-    pub username: String,
-    pub login_prefix: String,
+    pub account: String,
     pub charset: BastionCharset,
     pub group: String,
     pub notes: String,
@@ -68,8 +66,7 @@ impl SettingsWorkspaceEntity {
             name: self.bastion_draft.name.clone(),
             host: self.bastion_draft.host.clone(),
             port: self.bastion_draft.port.clone(),
-            username: self.bastion_draft.username.clone(),
-            login_prefix: self.bastion_draft.login_prefix.clone(),
+            account: self.bastion_draft.account.clone(),
             charset: self.bastion_draft.charset,
             group: self.bastion_draft.group.clone(),
             notes: self.bastion_draft.notes.clone(),
@@ -97,8 +94,7 @@ impl SettingsWorkspaceEntity {
         self.bastion_draft.name = profile.name.clone();
         self.bastion_draft.host = profile.host.clone();
         self.bastion_draft.port = profile.port.to_string();
-        self.bastion_draft.username = profile.username.clone();
-        self.bastion_draft.login_prefix = profile.login_prefix.clone();
+        self.bastion_draft.account = profile.account.clone();
         self.bastion_draft.charset = profile.charset;
         self.bastion_draft.group = profile.group.clone().unwrap_or_default();
         self.bastion_draft.notes = profile.notes.clone().unwrap_or_default();
@@ -147,9 +143,9 @@ impl SettingsWorkspaceEntity {
     pub fn take_bastion_save_request(&mut self) -> Option<SaveBastionProfileRequest> {
         let name = self.bastion_draft.name.trim().to_string();
         let host = self.bastion_draft.host.trim().to_string();
-        let username = self.bastion_draft.username.trim().to_string();
+        let account = self.bastion_draft.account.trim().to_string();
         let port = self.bastion_draft.port.trim().parse::<u16>().unwrap_or(0);
-        if name.is_empty() || host.is_empty() || username.is_empty() || port == 0 {
+        if name.is_empty() || host.is_empty() || account.is_empty() || port == 0 {
             return None;
         }
         let clear_password = self.bastion_draft.clear_password;
@@ -172,7 +168,6 @@ impl SettingsWorkspaceEntity {
             name,
             host,
             port,
-            username,
             password,
             clear_password,
             group,
@@ -181,7 +176,7 @@ impl SettingsWorkspaceEntity {
             color: None,
             icon_background_color: None,
             legacy_ssh_compatibility: self.bastion_draft.legacy_ssh_compatibility,
-            login_prefix: Some(self.bastion_draft.login_prefix.clone()),
+            account: Some(account),
             charset: Some(self.bastion_draft.charset),
         })
     }
@@ -211,8 +206,7 @@ pub fn is_bastion_input(input: SettingsInput) -> bool {
         SettingsInput::BastionName
             | SettingsInput::BastionHost
             | SettingsInput::BastionPort
-            | SettingsInput::BastionUsername
-            | SettingsInput::BastionLoginPrefix
+            | SettingsInput::BastionAccount
             | SettingsInput::BastionCharset
             | SettingsInput::BastionPassword
             | SettingsInput::BastionGroup

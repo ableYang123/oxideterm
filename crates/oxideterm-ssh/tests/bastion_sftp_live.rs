@@ -111,7 +111,7 @@ async fn a_bastion_file_transfer_reaches_the_target_filesystem() {
         .expect("target password should be stored");
 
     let login_string = bastion_login_string(
-        &bastion.login_prefix,
+        &bastion.account,
         bastion.charset,
         &connection.host,
         BastionTransport::Sftp,

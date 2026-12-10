@@ -264,7 +264,7 @@ impl BastionPage<'_> {
                             .text_color(rgb(theme.text_muted))
                             .child(format!(
                                 "{}@{}:{}",
-                                profile.username, profile.host, profile.port
+                                profile.account, profile.host, profile.port
                             )),
                     ),
             );
@@ -347,26 +347,15 @@ impl BastionPage<'_> {
                         cx,
                     )))
                     .child(field_slot(self.settings_bastion_text_field(
-                        "settings_view.bastion.username",
-                        SettingsInput::BastionUsername,
-                        &snapshot.username,
-                        self.i18n.t("settings_view.bastion.username_placeholder"),
+                        "settings_view.bastion.account",
+                        SettingsInput::BastionAccount,
+                        &snapshot.account,
+                        self.i18n.t("settings_view.bastion.account_placeholder"),
                         false,
                         cx,
                     )))
                     .child(field_slot(
-                        self.settings_bastion_text_field(
-                            "settings_view.bastion.login_prefix",
-                            SettingsInput::BastionLoginPrefix,
-                            &snapshot.login_prefix,
-                            self.i18n
-                                .t("settings_view.bastion.login_prefix_placeholder"),
-                            false,
-                            cx,
-                        ),
-                    ))
-                    .child(field_slot(
-                        self.settings_bastion_charset_field(snapshot.charset, cx),
+                        self.settings_bastion_charset_field(snapshot.charset),
                     )),
             )
             .child(
@@ -529,7 +518,7 @@ impl BastionPage<'_> {
     ///
     /// The appliance accepts UTF-8 and GBK, so the two options are offered as
     /// one switch instead of a free-text field.
-    fn settings_bastion_charset_field(&self, charset: BastionCharset, cx: &App) -> AnyElement {
+    fn settings_bastion_charset_field(&self, charset: BastionCharset) -> AnyElement {
         let theme = self.tokens.ui;
         let mut choices = div().flex().flex_row().gap(px(6.0));
         for option in [BastionCharset::Utf8, BastionCharset::Gbk] {
@@ -615,7 +604,7 @@ mod tests {
                 (SettingsInput::BastionName, "Bastion"),
                 (SettingsInput::BastionHost, "192.0.2.10"),
                 (SettingsInput::BastionPort, "22"),
-                (SettingsInput::BastionUsername, "BASTION_ACCOUNT"),
+                (SettingsInput::BastionAccount, "BASTION_ACCOUNT"),
             ] {
                 state.settings_focused_input = Some(input);
                 // The port field starts with its default, so the replacement
@@ -645,7 +634,7 @@ mod tests {
         assert_eq!(profile.name, "Bastion");
         assert_eq!(profile.host, "192.0.2.10");
         assert_eq!(profile.port, 22);
-        assert_eq!(profile.username, "BASTION_ACCOUNT");
+        assert_eq!(profile.account, "BASTION_ACCOUNT");
         assert!(profile.legacy_ssh_compatibility);
         // The typed secret never reaches the persisted document.
         assert!(profile.password_keychain_id.is_none());
@@ -656,6 +645,38 @@ mod tests {
         });
 
         let _ = std::fs::remove_file(path);
+    }
+
+    #[gpui::test]
+    fn the_bastion_form_names_one_appliance_account_field(cx: &mut TestAppContext) {
+        // The form used to offer both a "username" and a "login prefix" field
+        // for the same appliance account. Only the account field remains, and
+        // the hint that lists the required fields names it.
+        let english = I18n::new(oxideterm_i18n::Locale::En);
+        assert_eq!(
+            english.t("settings_view.bastion.account"),
+            "Appliance account"
+        );
+        assert_eq!(
+            english.t("settings_view.bastion.account_placeholder"),
+            "BASTION_ACCOUNT"
+        );
+        assert_eq!(
+            english.t("settings_view.bastion.invalid_profile"),
+            "Enter a name, host, port, and appliance account before saving."
+        );
+        // The password field carries the appliance's own secret.
+        assert_eq!(
+            english.t("settings_view.bastion.password"),
+            "Password for the appliance"
+        );
+
+        let chinese = I18n::default();
+        assert_eq!(chinese.t("settings_view.bastion.account"), "堡垒机账号");
+        assert_eq!(
+            chinese.t("settings_view.bastion.password"),
+            "堡垒机登录密码"
+        );
     }
 
     #[gpui::test]

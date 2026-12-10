@@ -2467,6 +2467,7 @@ mod tests {
                     .upsert(oxideterm_connections::SaveConnectionRequest {
                         totp_credential_id: None,
                         bastion_profile_id: None,
+                        bastion_mode: Default::default(),
                         id: Some("saved-edge-1".to_string()),
                         name: "Edge Host".to_string(),
                         group: None,

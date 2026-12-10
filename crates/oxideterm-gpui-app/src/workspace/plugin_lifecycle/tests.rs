@@ -39,6 +39,8 @@ fn saved_connections_sync_fixture() -> SavedConnectionsSyncSnapshot {
         totp_credentials: Vec::new(),
         local_terminal_profiles: Vec::new(),
         local_terminal_tombstones: Vec::new(),
+        bastion_profiles: Vec::new(),
+        bastion_tombstones: Vec::new(),
         revision: TEST_CONNECTIONS_REVISION.to_string(),
         exported_at: TEST_CONNECTIONS_UPDATED_AT.to_string(),
         records: Vec::new(),

@@ -1283,24 +1283,19 @@ pub struct SaveLocalTerminalProfileRequest {
 ///
 /// The profile keeps only the appliance's own coordinates and a keychain
 /// reference for its password; the secret itself never enters the store file.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct BastionProfile {
     pub id: String,
     pub name: String,
     pub host: String,
     #[serde(default = "default_port")]
     pub port: u16,
-    /// Account the appliance accepts for its own SSH handshake.
-    pub username: String,
-    /// Login-string prefix, for example `BASTION_ACCOUNT`.
+    /// The appliance's own account, for example `BASTION_ACCOUNT`.
     ///
-    /// The appliance builds its login string from this prefix, the charset and
-    /// the resource id the connection carries.
-    ///
-    /// The value is the appliance's own account name, which the appliance
-    /// expects as the first segment of the login string.
-    #[serde(default = "default_bastion_login_prefix")]
-    pub login_prefix: String,
+    /// The appliance builds its login string from this account, the charset
+    /// and the resource id the connection carries, so the account is the first
+    /// segment of that string.
+    pub account: String,
     /// Character set the appliance expects for the session.
     #[serde(default)]
     pub charset: BastionCharset,
@@ -1330,6 +1325,96 @@ pub struct BastionProfile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_used_at: Option<DateTime<Utc>>,
 }
+
+/// Wire shape of a bastion profile.
+///
+/// Earlier releases wrote the appliance's account twice, once as `username` and
+/// once as `login_prefix`, and used the two names for different things. Both
+/// names still resolve to the single `account` field, so an existing store file
+/// keeps working without a rewrite.
+#[derive(Deserialize)]
+struct BastionProfileWire {
+    id: String,
+    name: String,
+    host: String,
+    #[serde(default = "default_port")]
+    port: u16,
+    /// The account the appliance authenticates with.
+    #[serde(default)]
+    account: Option<String>,
+    /// The account the login string used to be built from.
+    #[serde(default)]
+    login_prefix: Option<String>,
+    /// The account the appliance list used to display.
+    #[serde(default)]
+    username: Option<String>,
+    #[serde(default)]
+    charset: BastionCharset,
+    #[serde(default)]
+    password_keychain_id: Option<String>,
+    #[serde(default, rename = "password")]
+    plaintext_password: Option<SecretString>,
+    #[serde(default)]
+    group: Option<String>,
+    #[serde(default)]
+    notes: Option<String>,
+    #[serde(default)]
+    icon: Option<String>,
+    #[serde(default)]
+    color: Option<String>,
+    #[serde(default)]
+    icon_background_color: Option<String>,
+    #[serde(default)]
+    legacy_ssh_compatibility: bool,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+    #[serde(default)]
+    last_used_at: Option<DateTime<Utc>>,
+}
+
+impl<'de> Deserialize<'de> for BastionProfile {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let wire = BastionProfileWire::deserialize(deserializer)?;
+        // The login string came from the prefix, so it wins over the display
+        // name the appliance list used to show.
+        let account = [
+            wire.account.as_deref(),
+            wire.login_prefix.as_deref(),
+            wire.username.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .find(|account| !account.is_empty())
+        .unwrap_or(DEFAULT_BASTION_ACCOUNT)
+        .to_string();
+        Ok(Self {
+            id: wire.id,
+            name: wire.name,
+            host: wire.host,
+            port: wire.port,
+            account,
+            charset: wire.charset,
+            password_keychain_id: wire.password_keychain_id,
+            plaintext_password: wire.plaintext_password,
+            group: wire.group,
+            notes: wire.notes,
+            icon: wire.icon,
+            color: wire.color,
+            icon_background_color: wire.icon_background_color,
+            legacy_ssh_compatibility: wire.legacy_ssh_compatibility,
+            created_at: wire.created_at,
+            updated_at: wire.updated_at,
+            last_used_at: wire.last_used_at,
+        })
+    }
+}
+
+/// The account a bastion profile falls back to when none is configured.
+pub const DEFAULT_BASTION_ACCOUNT: &str = "BASTION_ACCOUNT";
 
 /// The character set segment of a bastion login string.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
@@ -1387,36 +1472,31 @@ impl BastionTransport {
 
 /// Builds the login string the appliance expects.
 ///
-/// The appliance reads the string as `prefix#charset#resource#transport#`,
+/// The appliance reads the string as `account#charset#resource#transport#`,
 /// where the resource is the id the user typed into the connection's address
-/// field. The menu mode sends only the prefix, which makes the appliance show
+/// field. The menu mode sends only the account, which makes the appliance show
 /// its own selection menu.
 ///
-/// The prefix is the appliance's account name; it is the first segment of the
-/// login string and the account the appliance authenticates.
+/// The account is the appliance's own account name; it is the first segment of
+/// the login string and the account the appliance authenticates.
 pub fn bastion_login_string(
-    prefix: &str,
+    account: &str,
     charset: BastionCharset,
     resource_id: &str,
     transport: BastionTransport,
     mode: BastionConnectionMode,
 ) -> String {
-    let prefix = prefix.trim();
+    let account = account.trim();
     if mode == BastionConnectionMode::Menu {
-        return prefix.to_string();
+        return account.to_string();
     }
     format!(
         "{}#{}#{}#{}#",
-        prefix,
+        account,
         charset.segment(),
         resource_id.trim(),
         transport.segment()
     )
-}
-
-/// The default login-string prefix.
-fn default_bastion_login_prefix() -> String {
-    "BASTION_ACCOUNT".to_string()
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1425,7 +1505,6 @@ pub struct SaveBastionProfileRequest {
     pub name: String,
     pub host: String,
     pub port: u16,
-    pub username: String,
     pub password: Option<SecretString>,
     pub clear_password: bool,
     pub group: Option<String>,
@@ -1434,8 +1513,8 @@ pub struct SaveBastionProfileRequest {
     pub color: Option<String>,
     pub icon_background_color: Option<String>,
     pub legacy_ssh_compatibility: bool,
-    /// Login-string prefix; defaults to the appliance's usual prefix.
-    pub login_prefix: Option<String>,
+    /// The appliance's own account; defaults to the appliance's usual account.
+    pub account: Option<String>,
     /// Character set segment of the login string.
     pub charset: Option<BastionCharset>,
 }

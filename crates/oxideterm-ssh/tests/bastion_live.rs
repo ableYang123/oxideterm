@@ -7,9 +7,11 @@
 //! path the application uses: build the config from the saved connection, open
 //! a shell channel, and read what the appliance prints.
 //!
-//! The appliance allows one session at a time and takes a moment to release a
-//! finished one, so these tests must run one at a time with a pause between
-//! them:
+//! The appliance allows one session at a time and keeps the previous one for
+//! a while after it ends. A session that starts too soon gets a session that
+//! prints the prompts but never answers them, so a test cannot tell a refused
+//! session from a working one by its output alone. The tests therefore reopen
+//! the session until the appliance answers, and they must run one at a time:
 //!
 //! ```text
 //! cargo test -p oxideterm-ssh --test bastion_live -- --ignored --test-threads=1
@@ -25,6 +27,34 @@ use oxideterm_ssh::{
     SshTransportClient,
 };
 use zeroize::Zeroize;
+
+/// Reads the terminal output until it contains the marker.
+///
+/// The appliance answers the prompts only once it accepts the session, so a
+/// session that the appliance refuses prints the prompts but never answers
+/// them. The reply, not the prompt, decides whether the session works.
+macro_rules! read_until {
+    ($handle:expr, $marker:expr) => {{
+        let mut output = String::new();
+        let deadline = std::time::Instant::now() + Duration::from_secs(40);
+        while std::time::Instant::now() < deadline {
+            match $handle.output_rx.try_recv() {
+                Ok(chunk) => output.push_str(&String::from_utf8_lossy(&chunk)),
+                Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
+            }
+            if output.contains($marker) {
+                break;
+            }
+        }
+        output
+    }};
+}
+
+/// How many attempts to make before giving up.
+const ATTEMPTS: usize = 6;
+
+/// How long to wait between attempts.
+const RETRY_DELAY: Duration = Duration::from_secs(15);
 
 fn store_path() -> std::path::PathBuf {
     let base = std::env::var("APPDATA").unwrap_or_default();
@@ -58,10 +88,10 @@ async fn a_bastion_connection_reaches_the_target_prompt() {
         .expect("target password should resolve")
         .expect("target password should be stored");
 
-    // The appliance builds its login string from the profile's prefix, the
+    // The appliance builds its login string from the profile's account, the
     // charset and the resource id the connection names.
     let login_string = bastion_login_string(
-        &bastion.login_prefix,
+        &bastion.account,
         bastion.charset,
         &connection.host,
         BastionTransport::Ssh,
@@ -84,24 +114,23 @@ async fn a_bastion_connection_reaches_the_target_prompt() {
         ..SshConfig::default()
     };
 
-    let client = SshTransportClient::new(config);
-    let mut handle = client
-        .connect_shell()
-        .await
-        .expect("the bastion shell channel should open");
-
+    // The appliance reaches the target shell once its prompts are answered.
+    // A session the appliance refuses prints the prompts but never answers
+    // them, so the session is reopened until it does.
     let mut output = String::new();
-    let deadline = std::time::Instant::now() + Duration::from_secs(40);
-    while std::time::Instant::now() < deadline {
-        let chunk = handle.output_rx.try_recv();
-        match chunk {
-            Ok(bytes) => output.push_str(&String::from_utf8_lossy(&bytes)),
-            Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
-        }
-        // The appliance reaches the target shell once its prompts are answered.
-        if output.contains("root@") || output.contains("[root@") {
+    for attempt in 1..=ATTEMPTS {
+        let client = SshTransportClient::new(config.clone());
+        let mut handle = client
+            .connect_shell()
+            .await
+            .expect("the bastion shell channel should open");
+        output = read_until!(handle, "root@");
+        if output.contains("[root@") {
             break;
         }
+        drop(handle);
+        println!("the appliance did not answer yet (attempt {attempt} of {ATTEMPTS})");
+        tokio::time::sleep(RETRY_DELAY).await;
     }
 
     println!("--- bastion output ---\n{output}\n--- end ---");
@@ -139,16 +168,16 @@ async fn a_bastion_menu_mode_shows_the_appliance_selection_list() {
         .expect("bastion password should resolve")
         .expect("bastion password should be stored");
 
-    // The menu mode sends only the prefix, so the appliance answers with its
+    // The menu mode sends only the account, so the appliance answers with its
     // own selection list instead of asking for an account.
     let login_string = bastion_login_string(
-        &bastion.login_prefix,
+        &bastion.account,
         bastion.charset,
         &connection.host,
         BastionTransport::Ssh,
         BastionConnectionMode::Menu,
     );
-    assert_eq!(login_string, bastion.login_prefix);
+    assert_eq!(login_string, bastion.account);
 
     let config = SshConfig {
         host: bastion.host.clone(),
@@ -168,17 +197,7 @@ async fn a_bastion_menu_mode_shows_the_appliance_selection_list() {
         .await
         .expect("the bastion shell channel should open");
 
-    let mut output = String::new();
-    let deadline = std::time::Instant::now() + Duration::from_secs(20);
-    while std::time::Instant::now() < deadline {
-        match handle.output_rx.try_recv() {
-            Ok(bytes) => output.push_str(&String::from_utf8_lossy(&bytes)),
-            Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
-        }
-        if output.contains("Choice:") {
-            break;
-        }
-    }
+    let output = read_until!(handle, "Choice:");
 
     println!("--- menu output ---\n{output}\n--- end ---");
     assert!(
@@ -189,6 +208,9 @@ async fn a_bastion_menu_mode_shows_the_appliance_selection_list() {
         !output.contains("Login:"),
         "the menu mode must not ask for an account, got: {output}"
     );
+    // The menu session is still open at the prompt, so it holds the
+    // appliance's only slot until the transport is released.
+    drop(handle);
 }
 
 #[tokio::test]
@@ -220,7 +242,7 @@ async fn a_pooled_bastion_connection_reaches_the_target_prompt() {
         .expect("target password should be stored");
 
     let login_string = bastion_login_string(
-        &bastion.login_prefix,
+        &bastion.account,
         bastion.charset,
         &connection.host,
         BastionTransport::Ssh,
@@ -244,21 +266,24 @@ async fn a_pooled_bastion_connection_reaches_the_target_prompt() {
     };
 
     let registry = SshConnectionRegistry::new(ConnectionPoolConfig::default());
-    let mut handle = SshTransportClient::new(config)
-        .connect_shell_with_registry(registry, ConnectionConsumer::Terminal("test".into()))
-        .await
-        .expect("the pooled bastion shell channel should open");
-
+    // The appliance refuses a session that starts before it released the
+    // previous one, so the session is reopened until it answers.
     let mut output = String::new();
-    let deadline = std::time::Instant::now() + Duration::from_secs(40);
-    while std::time::Instant::now() < deadline {
-        match handle.output_rx.try_recv() {
-            Ok(bytes) => output.push_str(&String::from_utf8_lossy(&bytes)),
-            Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
-        }
-        if output.contains("root@") {
+    for attempt in 1..=ATTEMPTS {
+        let mut handle = SshTransportClient::new(config.clone())
+            .connect_shell_with_registry(
+                registry.clone(),
+                ConnectionConsumer::Terminal("test".into()),
+            )
+            .await
+            .expect("the pooled bastion shell channel should open");
+        output = read_until!(handle, "root@");
+        if output.contains("[root@") {
             break;
         }
+        drop(handle);
+        println!("the appliance did not answer yet (attempt {attempt} of {ATTEMPTS})");
+        tokio::time::sleep(RETRY_DELAY).await;
     }
 
     println!("--- pooled bastion output ---\n{output}\n--- end ---");

@@ -1,9 +1,10 @@
 mod tests {
-    use std::{fs, path::PathBuf};
+    use std::{fs, io::Write, path::PathBuf};
 
     use rand10::{rand_core::UnwrapErr, rngs::SysRng};
     use russh::keys::ssh_key::{HashAlg, LineEnding};
     use russh::keys::{Algorithm, PrivateKey, PublicKeyBase64};
+    use tempfile::NamedTempFile;
 
     use super::*;
 
@@ -5855,8 +5856,8 @@ mod tests {
     }
 
     #[test]
-    fn a_bastion_menu_mode_sends_only_the_prefix() {
-        // The appliance answers the bare prefix with its own selection list.
+    fn a_bastion_menu_mode_sends_only_the_account() {
+        // The appliance answers the bare account with its own selection list.
         assert_eq!(
             bastion_login_string(
                 "BASTION_ACCOUNT",
@@ -5884,15 +5885,14 @@ mod tests {
     }
 
     #[test]
-    fn a_bastion_profile_keeps_its_prefix_and_charset() {
-        let mut store = load_empty_store("bastion-prefix");
+    fn a_bastion_profile_keeps_its_account_and_charset() {
+        let mut store = load_empty_store("bastion-account");
         let profile = store
             .upsert_bastion_profile(SaveBastionProfileRequest {
                 id: Some("bastion".into()),
                 name: "Bastion".into(),
                 host: "192.0.2.10".into(),
                 port: 22,
-                username: "operator".into(),
                 password: None,
                 clear_password: false,
                 group: None,
@@ -5901,21 +5901,20 @@ mod tests {
                 color: None,
                 icon_background_color: None,
                 legacy_ssh_compatibility: true,
-                login_prefix: Some("BASTION_ACCOUNT".into()),
+                account: Some("BASTION_ACCOUNT".into()),
                 charset: Some(BastionCharset::Gbk),
             })
             .unwrap();
-        assert_eq!(profile.login_prefix, "BASTION_ACCOUNT");
+        assert_eq!(profile.account, "BASTION_ACCOUNT");
         assert_eq!(profile.charset, BastionCharset::Gbk);
 
-        // A profile without an explicit prefix falls back to the usual one.
+        // A profile without an explicit account falls back to the usual one.
         let default_profile = store
             .upsert_bastion_profile(SaveBastionProfileRequest {
                 id: Some("bastion-default".into()),
                 name: "Default".into(),
                 host: "192.0.2.10".into(),
                 port: 22,
-                username: "operator".into(),
                 password: None,
                 clear_password: false,
                 group: None,
@@ -5924,14 +5923,48 @@ mod tests {
                 color: None,
                 icon_background_color: None,
                 legacy_ssh_compatibility: false,
-                login_prefix: None,
+                account: None,
                 charset: None,
             })
             .unwrap();
-        assert_eq!(default_profile.login_prefix, "BASTION_ACCOUNT");
+        assert_eq!(default_profile.account, "BASTION_ACCOUNT");
         assert_eq!(default_profile.charset, BastionCharset::Utf8);
     }
 
+    #[test]
+    fn a_bastion_profile_reads_the_account_from_every_legacy_field() {
+        // Earlier releases wrote the appliance account twice, once as
+        // `username` and once as `login_prefix`. A store file from any of them
+        // must still resolve to the same account.
+        for document in [
+            r#"{"id":"bastion","name":"Bastion","host":"192.0.2.10","port":22,"username":"operator","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}"#,
+            r#"{"id":"bastion","name":"Bastion","host":"192.0.2.10","port":22,"login_prefix":"operator","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}"#,
+            r#"{"id":"bastion","name":"Bastion","host":"192.0.2.10","port":22,"account":"operator","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}"#,
+        ] {
+            let mut file = NamedTempFile::new().unwrap();
+            file.write_all(
+                format!(
+                    r#"{{"connections":[],"groups":[],"bastion_profiles":[{document}]}}"#
+                )
+                .as_bytes(),
+            )
+            .unwrap();
+            let store = ConnectionStore::load_read_only(file.path()).unwrap();
+            assert_eq!(store.bastion_profiles()[0].account, "operator");
+        }
+
+        // The login string came from the prefix, so it wins over the display
+        // name the appliance list used to show.
+        let mut file = NamedTempFile::new().unwrap();
+        file.write_all(
+            br#"{"connections":[],"groups":[],"bastion_profiles":[{"id":"bastion","name":"Bastion","host":"192.0.2.10","port":22,"username":"display","login_prefix":"operator","created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}]}"#,
+        )
+        .unwrap();
+        let store = ConnectionStore::load_read_only(file.path()).unwrap();
+        assert_eq!(store.bastion_profiles()[0].account, "operator");
+    }
+
+    #[test]
     fn bastion_profiles_persist_sync_and_keep_the_password_out_of_the_snapshot() {
         let mut source = load_empty_store("bastion-profile-source");
         let mut target = load_empty_store("bastion-profile-target");
@@ -5941,7 +5974,7 @@ mod tests {
                 name: "Bastion".into(),
                 host: "192.0.2.10".into(),
                 port: 22,
-                username: "BASTION_ACCOUNT#UTF-8#477#SSH#".into(),
+                account: Some("BASTION_ACCOUNT".into()),
                 password: Some(SecretString::from("bastion-secret")),
                 group: Some("Ops".into()),
                 ..Default::default()
@@ -5965,7 +5998,7 @@ mod tests {
             .unwrap();
         assert_eq!(target.bastion_profiles().len(), 1);
         assert_eq!(target.bastion_profiles()[0].host, "192.0.2.10");
-        assert_eq!(target.bastion_profiles()[0].username, "BASTION_ACCOUNT#UTF-8#477#SSH#");
+        assert_eq!(target.bastion_profiles()[0].account, "BASTION_ACCOUNT");
 
         let reloaded = ConnectionStore::load(target.path.clone()).unwrap();
         assert_eq!(reloaded.bastion_profiles()[0].port, 22);
@@ -5990,7 +6023,6 @@ mod tests {
                 name: String::new(),
                 host: "host".into(),
                 port: 22,
-                username: "user".into(),
                 password: None,
                 clear_password: false,
                 group: None,
@@ -5999,7 +6031,7 @@ mod tests {
                 color: None,
                 icon_background_color: None,
                 legacy_ssh_compatibility: false,
-                login_prefix: None,
+                account: None,
                 charset: None,
             },
             SaveBastionProfileRequest {
@@ -6007,7 +6039,6 @@ mod tests {
                 name: "Bastion".into(),
                 host: String::new(),
                 port: 22,
-                username: "user".into(),
                 password: None,
                 clear_password: false,
                 group: None,
@@ -6016,15 +6047,14 @@ mod tests {
                 color: None,
                 icon_background_color: None,
                 legacy_ssh_compatibility: false,
-                login_prefix: None,
+                account: None,
                 charset: None,
             },
             SaveBastionProfileRequest {
                 id: None,
                 name: "Bastion".into(),
                 host: "host".into(),
-                port: 22,
-                username: String::new(),
+                port: 0,
                 password: None,
                 clear_password: false,
                 group: None,
@@ -6033,7 +6063,7 @@ mod tests {
                 color: None,
                 icon_background_color: None,
                 legacy_ssh_compatibility: false,
-                login_prefix: None,
+                account: None,
                 charset: None,
             },
         ] {

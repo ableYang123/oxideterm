@@ -2319,8 +2319,7 @@ impl SettingsWorkspaceEntity {
             SettingsInput::BastionName => Some(&self.bastion_draft.name),
             SettingsInput::BastionHost => Some(&self.bastion_draft.host),
             SettingsInput::BastionPort => Some(&self.bastion_draft.port),
-            SettingsInput::BastionUsername => Some(&self.bastion_draft.username),
-            SettingsInput::BastionLoginPrefix => Some(&self.bastion_draft.login_prefix),
+            SettingsInput::BastionAccount => Some(&self.bastion_draft.account),
             SettingsInput::BastionPassword => Some(&self.bastion_draft.password),
             SettingsInput::BastionGroup => Some(&self.bastion_draft.group),
             SettingsInput::BastionNotes => Some(&self.bastion_draft.notes),
@@ -2413,8 +2412,7 @@ impl SettingsWorkspaceEntity {
             SettingsInput::BastionName
             | SettingsInput::BastionHost
             | SettingsInput::BastionPort
-            | SettingsInput::BastionUsername
-            | SettingsInput::BastionLoginPrefix
+            | SettingsInput::BastionAccount
             | SettingsInput::BastionPassword
             | SettingsInput::BastionGroup
             | SettingsInput::BastionNotes => true,
@@ -2625,7 +2623,7 @@ impl SettingsWorkspaceEntity {
             SettingsInput::BastionName
             | SettingsInput::BastionHost
             | SettingsInput::BastionPort
-            | SettingsInput::BastionUsername
+            | SettingsInput::BastionAccount
             | SettingsInput::BastionPassword
             | SettingsInput::BastionGroup
             | SettingsInput::BastionNotes => self.bastion_error = None,
@@ -2742,8 +2740,7 @@ impl SettingsWorkspaceEntity {
             SettingsInput::BastionName => Some(&mut self.bastion_draft.name),
             SettingsInput::BastionHost => Some(&mut self.bastion_draft.host),
             SettingsInput::BastionPort => Some(&mut self.bastion_draft.port),
-            SettingsInput::BastionUsername => Some(&mut self.bastion_draft.username),
-            SettingsInput::BastionLoginPrefix => Some(&mut self.bastion_draft.login_prefix),
+            SettingsInput::BastionAccount => Some(&mut self.bastion_draft.account),
             SettingsInput::BastionPassword => Some(&mut self.bastion_draft.password),
             SettingsInput::BastionGroup => Some(&mut self.bastion_draft.group),
             SettingsInput::BastionNotes => Some(&mut self.bastion_draft.notes),

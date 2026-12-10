@@ -1425,7 +1425,7 @@ impl ConnectionFormView {
                 .map(|bastion| {
                     format!(
                         "{} · {}@{}:{}",
-                        bastion.name, bastion.username, bastion.host, bastion.port
+                        bastion.name, bastion.account, bastion.host, bastion.port
                     )
                 })
                 .unwrap_or_else(|| self.i18n.t("ssh.form.bastion_none")),

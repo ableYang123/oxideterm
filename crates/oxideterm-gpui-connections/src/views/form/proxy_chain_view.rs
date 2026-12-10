@@ -389,7 +389,7 @@ impl ConnectionFormView {
                     let bastion_id = bastion.id.clone();
                     let label = format!(
                         "{} · {}@{}:{}",
-                        bastion.name, bastion.username, bastion.host, bastion.port
+                        bastion.name, bastion.account, bastion.host, bastion.port
                     );
                     popup = popup.child(select_option_action(
                         select_option(&self.tokens, label, selected),

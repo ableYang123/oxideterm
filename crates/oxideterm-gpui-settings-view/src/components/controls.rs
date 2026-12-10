@@ -77,7 +77,7 @@ pub fn is_surface_input(input: SettingsInput) -> bool {
             | SettingsInput::BastionName
             | SettingsInput::BastionHost
             | SettingsInput::BastionPort
-            | SettingsInput::BastionUsername
+            | SettingsInput::BastionAccount
             | SettingsInput::BastionPassword
             | SettingsInput::BastionGroup
             | SettingsInput::BastionNotes

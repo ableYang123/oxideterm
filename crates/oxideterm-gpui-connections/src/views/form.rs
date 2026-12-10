@@ -183,7 +183,7 @@ pub struct FormBastionInfo {
     pub name: String,
     pub host: String,
     pub port: u16,
-    pub username: String,
+    pub account: String,
 }
 
 #[derive(Clone, Copy)]
@@ -266,7 +266,7 @@ impl ConnectionFormEnvironment {
                     name: profile.name.clone(),
                     host: profile.host.clone(),
                     port: profile.port,
-                    username: profile.username.clone(),
+                    account: profile.account.clone(),
                 })
                 .collect(),
             terminal: settings.terminal.clone(),

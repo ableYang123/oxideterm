@@ -616,7 +616,7 @@ fn settings_search_specs(host: SettingsHost) -> Vec<SettingsSearchEntrySpec> {
                 "settings_view.bastion.name",
                 "settings_view.bastion.host",
                 "settings_view.bastion.port",
-                "settings_view.bastion.username",
+                "settings_view.bastion.account",
                 "settings_view.bastion.password",
                 "settings_view.bastion.group",
                 "settings_view.bastion.notes",

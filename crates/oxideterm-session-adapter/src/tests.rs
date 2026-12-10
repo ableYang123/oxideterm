@@ -595,7 +595,6 @@ fn a_bastion_fronts_the_ssh_endpoint_and_answers_the_target_prompt() {
             name: "Bastion".into(),
             host: "192.0.2.10".into(),
             port: 22,
-            username: "BASTION_ACCOUNT#UTF-8#477#SSH#".into(),
             // The appliance secret is armed directly so the test never touches
             // the operating system credential manager.
             password: None,
@@ -606,7 +605,7 @@ fn a_bastion_fronts_the_ssh_endpoint_and_answers_the_target_prompt() {
             color: None,
             icon_background_color: None,
             legacy_ssh_compatibility: true,
-            login_prefix: None,
+            account: Some("BASTION_ACCOUNT".into()),
             charset: None,
         })
         .unwrap();
@@ -664,7 +663,7 @@ fn a_bastion_fronts_the_ssh_endpoint_and_answers_the_target_prompt() {
 }
 
 #[test]
-fn a_bastion_menu_mode_uses_the_prefix_and_arms_no_responder() {
+fn a_bastion_menu_mode_uses_the_account_and_arms_no_responder() {
     let (mut store, path) = temp_connection_store("bastion-menu");
     let settings = PersistedSettings::default();
 
@@ -674,7 +673,6 @@ fn a_bastion_menu_mode_uses_the_prefix_and_arms_no_responder() {
             name: "Bastion".into(),
             host: "192.0.2.10".into(),
             port: 22,
-            username: "operator".into(),
             password: None,
             clear_password: false,
             group: None,
@@ -683,7 +681,7 @@ fn a_bastion_menu_mode_uses_the_prefix_and_arms_no_responder() {
             color: None,
             icon_background_color: None,
             legacy_ssh_compatibility: true,
-            login_prefix: Some("BASTION_ACCOUNT".into()),
+            account: Some("BASTION_ACCOUNT".into()),
             charset: None,
         })
         .unwrap();
@@ -703,7 +701,7 @@ fn a_bastion_menu_mode_uses_the_prefix_and_arms_no_responder() {
 
     let config = ssh_config_from_saved_connection(&store, &settings, &connection).unwrap();
 
-    // The menu mode sends only the prefix, so the appliance shows its own list.
+    // The menu mode sends only the account, so the appliance shows its own list.
     assert_eq!(config.username, "BASTION_ACCOUNT");
     // Nothing may answer the prompts, because the appliance asks for nothing.
     assert!(config.shell_login.is_none());
@@ -745,7 +743,6 @@ fn a_bastion_secret_round_trips_through_the_os_keychain() {
             name: "Bastion".into(),
             host: "192.0.2.10".into(),
             port: 22,
-            username: "operator".into(),
             password: Some(SecretString::from("bastion-secret")),
             clear_password: false,
             group: None,
@@ -754,7 +751,7 @@ fn a_bastion_secret_round_trips_through_the_os_keychain() {
             color: None,
             icon_background_color: None,
             legacy_ssh_compatibility: true,
-            login_prefix: None,
+            account: None,
             charset: None,
         })
         .unwrap();

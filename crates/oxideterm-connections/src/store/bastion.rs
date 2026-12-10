@@ -71,14 +71,16 @@ impl ConnectionStore {
         if host.is_empty() {
             bail!("bastion host is required");
         }
-        let username = request.username.trim().to_owned();
-        if username.is_empty() {
-            bail!("bastion username is required");
-        }
+        let account = request
+            .account
+            .as_deref()
+            .map(str::trim)
+            .filter(|account| !account.is_empty())
+            .unwrap_or(DEFAULT_BASTION_ACCOUNT)
+            .to_string();
         if request.port == 0 {
             bail!("bastion port is required");
-        }
-        if request.clear_password && request.password.is_some() {
+        }        if request.clear_password && request.password.is_some() {
             bail!("cannot replace and clear the bastion password together");
         }
         if request
@@ -98,14 +100,7 @@ impl ConnectionStore {
             name,
             host,
             port: request.port,
-            username,
-            login_prefix: request
-                .login_prefix
-                .as_deref()
-                .map(str::trim)
-                .filter(|prefix| !prefix.is_empty())
-                .unwrap_or("BASTION_ACCOUNT")
-                .to_string(),
+            account,
             charset: request.charset.unwrap_or_default(),
             password_keychain_id: if request.clear_password {
                 None

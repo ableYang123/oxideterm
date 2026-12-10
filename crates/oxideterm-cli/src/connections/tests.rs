@@ -193,6 +193,8 @@ fn snapshot_changes_describe_incoming_records() {
         totp_credentials: Vec::new(),
         local_terminal_profiles: Vec::new(),
         local_terminal_tombstones: Vec::new(),
+        bastion_profiles: Vec::new(),
+        bastion_tombstones: Vec::new(),
         revision: "rev".to_string(),
         exported_at: "2026-05-27T00:00:00Z".to_string(),
         records: vec![oxideterm_connections::SavedConnectionSyncRecord {

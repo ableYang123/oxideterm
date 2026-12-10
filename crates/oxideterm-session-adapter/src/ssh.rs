@@ -457,7 +457,7 @@ fn bastion_endpoint_from_saved_connection(
         .map_err(|_| BastionError::MissingPassword)?
         .ok_or(BastionError::MissingPassword)?;
     let login_string = bastion_login_string(
-        &bastion.login_prefix,
+        &bastion.account,
         bastion.charset,
         &conn.host,
         BastionTransport::Ssh,
