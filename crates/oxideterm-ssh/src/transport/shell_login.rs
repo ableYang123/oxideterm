@@ -294,6 +294,43 @@ mod tests {
     }
 
     #[test]
+    fn answers_the_target_password_after_the_appliance_skips_its_remember_question() {
+        // An appliance that remembers the secret skips the question and goes
+        // straight to the target device. The target prompt must still be
+        // answered with the target's own credential.
+        let mut automation = automation();
+
+        automation.observe(b"Login: ").expect("login prompt");
+        let password = automation
+            .observe(b"Password: ")
+            .expect("portal password prompt");
+        assert_eq!(password.as_slice(), b"appliance-secret\r\n");
+
+        let password = automation
+            .observe(b"Prepare to login to the target device, Please wait a second.\r\nPassword: ")
+            .expect("target password prompt");
+        assert_eq!(password.as_slice(), b"target-secret\r\n");
+    }
+
+    #[test]
+    fn answers_the_target_password_when_the_prompt_follows_a_blank_line() {
+        // The appliance prints the target prompt on its own line, so the
+        // prompt tail starts fresh after the line break.
+        let mut automation = automation();
+
+        automation.observe(b"Login: ").expect("login prompt");
+        automation
+            .observe(b"Password: ")
+            .expect("portal password prompt");
+        let password = automation
+            .observe(
+                b"Prepare to login to the target device, Please wait a second.\r\n\r\nPassword: ",
+            )
+            .expect("target password prompt");
+        assert_eq!(password.as_slice(), b"target-secret\r\n");
+    }
+
+    #[test]
     fn stops_answering_after_the_password_budget_is_spent() {
         let mut automation = automation();
 

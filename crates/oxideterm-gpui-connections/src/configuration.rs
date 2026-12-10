@@ -255,6 +255,43 @@ pub fn restore_legacy_jump_host_in_form(
     form.proxy_chain_expanded = true;
 }
 
+/// Puts the target password into a duplicate form when the connection needs
+/// it at connect time.
+///
+/// A bastion appliance asks for the target account on its own terminal, so the
+/// password has to be available when the session starts. The form does not
+/// load a stored password on its own, so a duplicate of such a connection
+/// would start with an empty password and the appliance would wait for an
+/// answer that never comes.
+pub fn restore_bastion_target_password_in_form(
+    form: &mut NewConnectionForm,
+    connection: &SavedConnection,
+    store: &ConnectionStore,
+) {
+    if !bastion_connection_needs_target_password(connection) {
+        return;
+    }
+    if !form.password.is_empty() || form.empty_password {
+        return;
+    }
+    let Ok(Some(password)) = store.get_saved_auth_password_optional(&connection.auth) else {
+        return;
+    };
+    form.password = password.expose_secret().to_string();
+    form.password_loaded = true;
+    form.password_visible = true;
+    form.save_password = true;
+}
+
+/// Whether a connection needs its target password at connect time.
+///
+/// A bastion appliance asks for the target account on its own terminal, so the
+/// password has to be there when the session starts. The menu mode asks for
+/// nothing, because the user picks the target on the appliance's own screen.
+pub fn bastion_connection_needs_target_password(connection: &SavedConnection) -> bool {
+    connection.options.bastion_profile_id.is_some()
+        && connection.options.bastion_mode != oxideterm_connections::BastionConnectionMode::Menu
+}
 pub fn form_from_standalone_sftp_profile(
     profile: &oxideterm_connections::StandaloneSftpProfile,
 ) -> NewConnectionForm {

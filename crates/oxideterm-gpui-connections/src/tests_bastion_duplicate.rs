@@ -12,7 +12,7 @@
 //! kept. The store-level behaviour lives in the connections crate, whose
 //! tests can read a stored secret back.
 
-use oxideterm_connections::{BastionConnectionMode, SavedAuth, SecretString};
+use oxideterm_connections::{BastionCharset, BastionConnectionMode, SavedAuth, SecretString};
 
 /// A new bastion connection must keep its target password, because the
 /// appliance asks for the target account on its own terminal and the answer
@@ -111,6 +111,101 @@ fn a_bastion_menu_connection_keeps_no_target_password() {
     }
 }
 
+/// A duplicate of a bastion connection must start with the target password.
+///
+/// The appliance asks for the target account on its own terminal, so the
+/// password has to be in the form when the session starts. A form that starts
+/// without it would reach the appliance and leave the target prompt unanswered.
+#[test]
+fn a_duplicated_bastion_form_carries_the_target_password() {
+    // The source connection keeps its password in the store, and the form
+    // does not load it on its own.
+    let existing = SavedAuth::Password {
+        empty_password: false,
+        keychain_id: None,
+        plaintext_password: Some(SecretString::from("target-secret")),
+    };
+    let mut connection: oxideterm_connections::SavedConnection =
+        serde_json::from_value(serde_json::json!({
+            "id": "conn-1",
+            "name": "Target",
+            "host": "477",
+            "port": 22,
+            "username": "root",
+            "auth": {"type": "agent"},
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z",
+        }))
+        .unwrap();
+    connection.auth = existing.clone();
+    connection.options.bastion_profile_id = Some("bastion-1".into());
+    connection.options.bastion_mode = BastionConnectionMode::Direct;
+
+    let mut duplicate = crate::configuration::form_from_saved_connection(&connection, None);
+    // The form carries the plaintext draft, so the duplicate already has it.
+    assert_eq!(duplicate.password, "target-secret");
+
+    // The duplicate form must mark it as a password the connection needs.
+    crate::configuration::restore_bastion_target_password_in_form(
+        &mut duplicate,
+        &connection,
+        &empty_store(),
+    );
+    assert_eq!(duplicate.password, "target-secret");
+    assert!(duplicate.password_loaded);
+    assert!(duplicate.save_password);
+}
+
+/// A connection that is not routed through an appliance keeps the empty draft,
+/// because it only needs the password at launch.
+#[test]
+fn a_duplicated_direct_form_stays_empty() {
+    let existing = SavedAuth::Password {
+        empty_password: false,
+        keychain_id: None,
+        plaintext_password: Some(SecretString::from("target-secret")),
+    };
+    let mut connection: oxideterm_connections::SavedConnection =
+        serde_json::from_value(serde_json::json!({
+            "id": "conn-1",
+            "name": "Target",
+            "host": "192.0.2.10",
+            "port": 22,
+            "username": "root",
+            "auth": {"type": "agent"},
+            "created_at": "2026-01-01T00:00:00Z",
+            "updated_at": "2026-01-01T00:00:00Z",
+        }))
+        .unwrap();
+    connection.auth = existing.clone();
+
+    let mut duplicate = crate::configuration::form_from_saved_connection(&connection, None);
+    let before = duplicate.save_password;
+    crate::configuration::restore_bastion_target_password_in_form(
+        &mut duplicate,
+        &connection,
+        &empty_store(),
+    );
+    assert_eq!(
+        duplicate.save_password, before,
+        "a direct connection must not change how the password is kept"
+    );
+    assert!(
+        !duplicate.password_loaded || before,
+        "a direct connection must not load the password into the form"
+    );
+}
+
+/// A store with no connections.
+fn empty_store() -> oxideterm_connections::ConnectionStore {
+    let path = std::env::temp_dir().join(format!(
+        "oxideterm-bastion-dup-empty-{}.json",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&path);
+    oxideterm_connections::ConnectionStore::load(&path).unwrap()
+}
+
 /// A duplicate of a bastion connection starts from the source's stored
 /// password, so the copy must carry a password of its own.
 #[test]
@@ -144,6 +239,11 @@ fn duplicating_a_bastion_connection_asks_for_its_own_password() {
         form.bastion_profile_id.as_deref(),
         Some("bastion-1"),
         "the duplicate form must keep the bastion selection"
+    );
+    // The keychain secret stays in the store; the draft holds no secret.
+    assert!(
+        form.password.is_empty(),
+        "the duplicate form must not carry the source's secret"
     );
 
     let request = crate::configuration::save_request_from_form_with_existing_auth(

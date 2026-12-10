@@ -132,6 +132,43 @@ async fn the_second_bastion_connection_reaches_the_target() {
     );
 }
 
+/// The third saved bastion connection must reach the target the same way the
+/// first one does.
+///
+/// It was the connection a duplicate produced, and it is the one that used to
+/// stop at the target's password prompt with nothing to answer it.
+#[tokio::test]
+#[ignore = "requires a reachable bastion appliance"]
+async fn the_third_bastion_connection_reaches_the_target() {
+    let store = ConnectionStore::load(store_path()).expect("store should load");
+    let connection = store
+        .get("dd08a7cd-aea4-44e5-9926-65b79b0c45e8")
+        .expect("the third bastion connection should exist");
+
+    let config =
+        ssh_config_from_saved_connection(&store, &PersistedSettings::default(), connection)
+            .expect("the saved connection should yield a config");
+
+    let shell_login = config
+        .shell_login
+        .as_ref()
+        .expect("the bastion terminal responder must be armed");
+    assert_eq!(shell_login.username, "root");
+
+    let registry = SshConnectionRegistry::new(ConnectionPoolConfig::default());
+    let mut handle = SshTransportClient::new(config)
+        .connect_shell_with_registry(registry, ConnectionConsumer::Terminal("test".into()))
+        .await
+        .expect("the pooled bastion shell channel should open");
+    let output = read_until!(handle, "root@");
+
+    println!("--- third connection output ---\n{output}\n--- end ---");
+    assert!(
+        output.contains("[root@"),
+        "the target shell should be reachable, got: {output}"
+    );
+}
+
 /// A connection whose password was never persisted cannot answer the
 /// appliance's terminal prompt.
 ///

@@ -9,7 +9,8 @@ use super::{
 use crate::icons as session_icons;
 use oxideterm_connections::{
     BleProfile, ConnectionInfo, ConnectionStore, LocalTerminalProfile, MoshProfile,
-    RemoteDesktopProfile, SavedEtProfile, SerialProfile, SshConfigHost, TelnetProfile,
+    RemoteDesktopProfile, SavedConnection, SavedEtProfile, SerialProfile, SshConfigHost,
+    TelnetProfile,
 };
 use oxideterm_forwarding::PersistedForward;
 use oxideterm_gpui_ui::icons::LucideIcon;
@@ -232,6 +233,7 @@ pub fn duplicate_catalog_connection_form(
     let saved = store.get(id)?;
     let mut form = form_from_saved_connection(saved, None);
     restore_legacy_jump_host_in_form(&mut form, saved, store);
+    crate::configuration::restore_bastion_target_password_in_form(&mut form, saved, store);
     form.name = duplicate_connection_template_name(
         &saved.name,
         store
