@@ -6,6 +6,14 @@
 //! The GUI cannot be scripted in every environment, so this exercises the same
 //! path the application uses: build the config from the saved connection, open
 //! a shell channel, and read what the appliance prints.
+//!
+//! The appliance allows one session at a time and takes a moment to release a
+//! finished one, so these tests must run one at a time with a pause between
+//! them:
+//!
+//! ```text
+//! cargo test -p oxideterm-ssh --test bastion_live -- --ignored --test-threads=1
+//! ```
 
 use std::time::Duration;
 

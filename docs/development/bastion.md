@@ -125,9 +125,8 @@ Writes need `create()`, `write_all()`, `sync_all()` and `close()`. A bare
 
 ## One session per authenticated connection
 
-The appliance grants **one session per authenticated SSH connection**. A second
-channel on the same connection is refused, and the appliance prints its own
-rejection:
+The appliance grants **one session at a time**. A second channel on the same
+connection is refused, and the appliance prints its own rejection:
 
 ```
 Authentication failed
@@ -181,6 +180,10 @@ mechanism for `SshChannelStrategy::DedicatedPerConsumer`;
 `SftpRemoteBackend::node_is_bastion` routes a bastion node through it.
 
 The cost is one extra SSH handshake each time the file manager opens.
+
+The appliance also takes a moment to release a finished session, so a
+connection that starts right after another one ends can still be refused. The
+live tests therefore run one at a time with a pause between them.
 
 ## Credentials stay in the keychain
 

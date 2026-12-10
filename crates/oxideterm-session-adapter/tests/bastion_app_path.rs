@@ -7,6 +7,15 @@
 //! This is the path the graphical application takes: the saved connection
 //! yields the config, the registry owns the transport, and the terminal opens
 //! on it.
+//!
+//! The appliance allows one session at a time and takes a moment to release a
+//! finished one, so these tests must run one at a time with a pause between
+//! them:
+//!
+//! ```text
+//! cargo test -p oxideterm-session-adapter --test bastion_app_path -- \
+//!     --ignored --test-threads=1
+//! ```
 
 use std::time::Duration;
 

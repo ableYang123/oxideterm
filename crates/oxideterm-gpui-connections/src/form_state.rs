@@ -1,7 +1,9 @@
 use crate::form_model;
 #[cfg(not(target_family = "wasm"))]
 use oxideterm_connections::{
-BastionConnectionMode, MoshProfile, MoshUdpPortSelection, RemoteDesktopProfile, SavedAuth, SavedConnection, SavedEtProfile, SavedEtTunnel, SavedEtTunnelEndpoint, SavedProxyHop, SerialProfile, TelnetProfile
+    BastionConnectionMode, MoshProfile, MoshUdpPortSelection, RemoteDesktopProfile, SavedAuth,
+    SavedConnection, SavedEtProfile, SavedEtTunnel, SavedEtTunnelEndpoint, SavedProxyHop,
+    SerialProfile, TelnetProfile,
 };
 use std::fmt;
 

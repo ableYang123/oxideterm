@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use oxideterm_connections::{
-BastionConnectionMode, BastionTransport, ConnectionStore, ConnectionX11ForwardingMode, ConnectionX11ForwardingOptions, SavedAuth, SavedProxyCommand, SavedUpstreamProxyProtocol, SecretString, bastion_login_string, first_available_default_key_path
+    BastionConnectionMode, BastionTransport, ConnectionStore, ConnectionX11ForwardingMode,
+    ConnectionX11ForwardingOptions, SavedAuth, SavedProxyCommand, SavedUpstreamProxyProtocol,
+    SecretString, bastion_login_string, first_available_default_key_path,
 };
 use oxideterm_remote_desktop::RemoteDesktopProtocol;
 use oxideterm_session_adapter::{auth_method_from_saved_auth, proxy_command_from_value};
