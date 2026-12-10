@@ -663,6 +663,54 @@ fn a_bastion_fronts_the_ssh_endpoint_and_answers_the_target_prompt() {
 }
 
 #[test]
+fn a_bastion_without_a_target_password_stops_instead_of_reaching_the_appliance() {
+    // The appliance asks for the target account on its own terminal. A
+    // connection that has no target password cannot answer that prompt, so
+    // reaching the appliance would only earn its own rejection text, which
+    // reads like a broken feature rather than a missing credential.
+    let (mut store, path) = temp_connection_store("bastion-missing-target-password");
+    let settings = PersistedSettings::default();
+
+    let bastion = store
+        .upsert_bastion_profile(oxideterm_connections::SaveBastionProfileRequest {
+            id: Some("bastion-1".into()),
+            name: "Bastion".into(),
+            host: "192.0.2.10".into(),
+            port: 22,
+            password: None,
+            clear_password: false,
+            group: None,
+            notes: None,
+            icon: None,
+            color: None,
+            icon_background_color: None,
+            legacy_ssh_compatibility: true,
+            account: Some("BASTION_ACCOUNT".into()),
+            charset: None,
+        })
+        .unwrap();
+    store
+        .set_bastion_password_secret(&bastion.id, SecretString::from("bastion-secret"))
+        .unwrap();
+
+    let mut connection = saved_connection(SavedAuth::Password {
+        empty_password: false,
+        keychain_id: None,
+        plaintext_password: None,
+    });
+    connection.host = "477".into();
+    connection.username = "root".into();
+    connection.options.bastion_profile_id = Some(bastion.id.clone());
+
+    assert!(
+        ssh_config_from_saved_connection(&store, &settings, &connection).is_none(),
+        "a bastion connection without a target password must not reach the appliance"
+    );
+
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
 fn a_bastion_menu_mode_uses_the_account_and_arms_no_responder() {
     let (mut store, path) = temp_connection_store("bastion-menu");
     let settings = PersistedSettings::default();

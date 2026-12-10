@@ -495,6 +495,16 @@ fn apply_bastion_endpoint(
     match bastion_endpoint_from_saved_connection(store, conn) {
         Ok(None) => true,
         Ok(Some((host, port, username, auth, legacy_ssh_compatibility))) => {
+            // The appliance asks for the target account on its own terminal, so
+            // the exchange needs the target password as well as the appliance's.
+            // A connection that cannot answer the prompt would reach the
+            // appliance and be refused with its own rejection text, which reads
+            // like a broken feature rather than a missing credential.
+            if conn.options.bastion_mode == BastionConnectionMode::Direct
+                && config.shell_login.is_none()
+            {
+                return false;
+            }
             config.host = host;
             config.port = port;
             config.username = username;

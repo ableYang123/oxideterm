@@ -95,6 +95,74 @@ async fn the_applications_own_bastion_path_reaches_the_target() {
     );
 }
 
+/// The second saved bastion connection must reach the target the same way the
+/// first one does.
+///
+/// Both front the appliance, so both answer the appliance's terminal prompt
+/// with the target password and both end up in a target shell.
+#[tokio::test]
+#[ignore = "requires a reachable bastion appliance"]
+async fn the_second_bastion_connection_reaches_the_target() {
+    let store = ConnectionStore::load(store_path()).expect("store should load");
+    let connection = store
+        .get("02edc65f-7508-42c3-b282-faf4534c527c")
+        .expect("the second bastion connection should exist");
+
+    let config =
+        ssh_config_from_saved_connection(&store, &PersistedSettings::default(), connection)
+            .expect("the saved connection should yield a config");
+
+    let shell_login = config
+        .shell_login
+        .as_ref()
+        .expect("the bastion terminal responder must be armed");
+    assert_eq!(shell_login.username, "root");
+
+    let registry = SshConnectionRegistry::new(ConnectionPoolConfig::default());
+    let mut handle = SshTransportClient::new(config)
+        .connect_shell_with_registry(registry, ConnectionConsumer::Terminal("test".into()))
+        .await
+        .expect("the pooled bastion shell channel should open");
+    let output = read_until!(handle, "root@");
+
+    println!("--- second connection output ---\n{output}\n--- end ---");
+    assert!(
+        output.contains("[root@"),
+        "the target shell should be reachable, got: {output}"
+    );
+}
+
+/// A connection whose password was never persisted cannot answer the
+/// appliance's terminal prompt.
+///
+/// Such a connection used to reach the appliance anyway and earn its own
+/// rejection text, which reads like a broken feature rather than a missing
+/// credential. The transport must stop before the appliance is dialled.
+#[tokio::test]
+#[ignore = "requires a reachable bastion appliance"]
+async fn a_bastion_without_a_target_password_never_reaches_the_appliance() {
+    let store = ConnectionStore::load(store_path()).expect("store should load");
+    let connection = store
+        .get("8f0489f8-d3bb-4e13-87c1-31f1dba0730a")
+        .expect("the bastion connection should exist");
+
+    // The same connection without the target password. It has nothing to
+    // answer the appliance's terminal prompt with.
+    let mut without_password = connection.clone();
+    without_password.auth = oxideterm_connections::SavedAuth::Password {
+        empty_password: false,
+        keychain_id: None,
+        plaintext_password: None,
+    };
+
+    let config =
+        ssh_config_from_saved_connection(&store, &PersistedSettings::default(), &without_password);
+    assert!(
+        config.is_none(),
+        "a bastion connection without a target password must not reach the appliance"
+    );
+}
+
 #[tokio::test]
 #[ignore = "requires a reachable bastion appliance"]
 async fn the_applications_own_bastion_path_transfers_files() {

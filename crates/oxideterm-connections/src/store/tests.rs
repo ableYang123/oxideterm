@@ -5932,6 +5932,45 @@ mod tests {
     }
 
     #[test]
+    fn a_bastion_profile_keeps_its_own_password_in_the_keychain() {
+        // The appliance's password is needed at connect time, because the
+        // appliance validates the account against its own portal. A profile
+        // that cannot resolve it cannot reach the appliance at all.
+        let mut store = load_empty_store("bastion-password");
+        let profile = store
+            .upsert_bastion_profile(SaveBastionProfileRequest {
+                id: Some("bastion".into()),
+                name: "Bastion".into(),
+                host: "192.0.2.10".into(),
+                port: 22,
+                password: Some(SecretString::from("appliance-secret")),
+                clear_password: false,
+                group: None,
+                notes: None,
+                icon: None,
+                color: None,
+                icon_background_color: None,
+                legacy_ssh_compatibility: true,
+                account: Some("BASTION_ACCOUNT".into()),
+                charset: Some(BastionCharset::Utf8),
+            })
+            .unwrap();
+
+        let password = store
+            .get_bastion_password(&profile.id)
+            .expect("the appliance password should resolve")
+            .expect("the appliance password should be stored");
+        assert_eq!(password.expose_secret(), "appliance-secret");
+
+        // The secret belongs to the keychain, never to the store file.
+        let persisted = std::fs::read_to_string(store.path.clone()).unwrap_or_default();
+        assert!(
+            !persisted.contains("appliance-secret"),
+            "the appliance password must not reach the store file"
+        );
+    }
+
+    #[test]
     fn a_bastion_profile_reads_the_account_from_every_legacy_field() {
         // Earlier releases wrote the appliance account twice, once as
         // `username` and once as `login_prefix`. A store file from any of them

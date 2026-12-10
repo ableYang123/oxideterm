@@ -1064,19 +1064,24 @@ fn persist_ssh_form(
             return None;
         }
     };
+    // A connection that keeps its password in the keychain does not also hand
+    // it to the launch, so the secret has exactly one owner. A bastion
+    // connection always keeps it, because the appliance asks for the target
+    // account on its own terminal.
     let auth_override = (form.shared_credential_id.is_none()
         && form.auth_tab == SshAuthTab::Password
-        && !form.save_password)
-        .then(|| {
-            if form.empty_password {
-                form.password.zeroize();
-                AuthMethod::password("")
-            } else if form.password.is_empty() {
-                AuthMethod::password_prompt()
-            } else {
-                AuthMethod::password_secret(take_zeroizing_secret(&mut form.password))
-            }
-        });
+        && !form.save_password
+        && !crate::configuration::form_requires_saved_password(form))
+    .then(|| {
+        if form.empty_password {
+            form.password.zeroize();
+            AuthMethod::password("")
+        } else if form.password.is_empty() {
+            AuthMethod::password_prompt()
+        } else {
+            AuthMethod::password_secret(take_zeroizing_secret(&mut form.password))
+        }
+    });
     match store.upsert_with_runtime_secrets(request) {
         Ok((connection, secrets)) => Some(SavedConnectionRuntimeHandoff {
             connection_id: connection.id,

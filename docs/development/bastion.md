@@ -84,6 +84,20 @@ Prepare to login to the target device, Please wait a second.
 Password:                         → target password
 ```
 
+Some appliances ask whether they may keep the secret between the two phases,
+and wait for an answer before they open the target session:
+
+```
+Login: root                       → target account
+Password:                         → appliance password
+Remember password?[Y/n] n         → declined
+Prepare to login to the target device, Please wait a second.
+Password:                         → target password
+```
+
+The responder declines that offer, so no secret stays in the appliance's
+cache and the next session repeats the exchange.
+
 The first password validates the account against the appliance's own portal;
 the second one reaches the target device. `ShellLoginCredentials` therefore
 carries both secrets, and the responder answers the account once and the
@@ -207,6 +221,17 @@ resolved from the OS keychain at connection time, and the target password
 stays the target connection's own secret. `BastionProfile::plaintext_password`
 is a runtime-only hand-off channel (`skip_serializing`) for a caller that
 already holds the secret, so the credential is not fetched twice.
+
+A bastion connection needs its target password **at connect time**, not only
+at launch, because the appliance asks for the target account on the terminal.
+The connection form therefore keeps that password in the keychain even when
+the user did not ask for it, and the launch does not also carry it, so the
+secret has exactly one owner.
+
+A connection that reaches a bastion without a target password has nothing to
+answer the appliance's prompt with. It must stop before the appliance is
+dialled: the appliance would answer with its own rejection text, which reads
+like a broken feature rather than a missing credential.
 
 Both secrets are `Zeroizing`. The renamed password in the SFTP handshake
 appears in the protocol frames, so it must not reach a log line, a diagnostic

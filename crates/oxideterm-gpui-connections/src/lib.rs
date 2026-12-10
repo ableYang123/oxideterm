@@ -31,6 +31,8 @@ pub mod saved_auth;
 pub mod session_manager;
 #[cfg(not(target_family = "wasm"))]
 pub mod submission;
+#[cfg(test)]
+mod tests_bastion_duplicate;
 pub mod views;
 pub use views::{
     NewConnectionSelect, PortableCatalogData, PortableCatalogEvent, PortableCatalogView,

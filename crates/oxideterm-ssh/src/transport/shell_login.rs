@@ -29,6 +29,17 @@ const USERNAME_PROMPTS: [&[u8]; 3] = [b"login:", b"username:", b"user:"];
 /// Terminal suffixes that request a password.
 const PASSWORD_PROMPTS: [&[u8]; 2] = [b"password:", b"passcode:"];
 
+/// Terminal suffixes that ask whether the appliance may keep the secret.
+///
+/// The appliance prints this between its own portal and the target device,
+/// and waits for an answer before it opens the target session. Answering "n"
+/// keeps the secret out of the appliance's cache, so a later session repeats
+/// the exchange rather than reusing a cached secret.
+const REMEMBER_PROMPTS: [&[u8]; 3] = [b"[y/n]", b"remember password?", b"remember?"];
+
+/// The answer that declines the appliance's offer to keep the secret.
+const DECLINE_REMEMBER: &[u8] = b"n";
+
 /// How many account prompts a single exchange may print.
 ///
 /// The account does not change between authentication phases, so the appliance
@@ -76,6 +87,8 @@ enum ShellLoginStage {
     Password,
     /// The account was answered but no password prompt followed yet.
     AwaitingPassword,
+    /// The appliance asked whether it may keep the secret.
+    Remember,
     Done,
 }
 
@@ -141,9 +154,13 @@ impl ShellLoginAutomation {
             && USERNAME_PROMPTS
                 .iter()
                 .any(|suffix| prompt.ends_with(suffix));
+        // The appliance may skip its offer to keep the secret, so the target
+        // device's password prompt is accepted in the same stage.
         let wants_password = matches!(
             self.stage,
-            ShellLoginStage::Password | ShellLoginStage::AwaitingPassword
+            ShellLoginStage::Password
+                | ShellLoginStage::AwaitingPassword
+                | ShellLoginStage::Remember
         ) && PASSWORD_PROMPTS
             .iter()
             .any(|suffix| prompt.ends_with(suffix));
@@ -164,9 +181,27 @@ impl ShellLoginAutomation {
             } else {
                 &self.password
             };
-            self.stage = ShellLoginStage::Password;
+            // After its own secret the appliance may ask whether it may keep
+            // it before it opens the target session.
+            self.stage = if self.password_answers == 1 {
+                ShellLoginStage::Remember
+            } else {
+                ShellLoginStage::Password
+            };
             self.prompt_tail.clear();
             return Some(login_line(secret));
+        }
+        // The appliance asks whether it may keep the secret before it opens
+        // the target session. It waits for an answer, so declining keeps the
+        // exchange moving and leaves no secret in the appliance's cache.
+        if self.stage == ShellLoginStage::Remember
+            && REMEMBER_PROMPTS
+                .iter()
+                .any(|suffix| prompt.ends_with(suffix))
+        {
+            self.stage = ShellLoginStage::Password;
+            self.prompt_tail.clear();
+            return Some(login_line(DECLINE_REMEMBER));
         }
         None
     }
@@ -227,6 +262,31 @@ mod tests {
         automation
             .observe(b"Password: ")
             .expect("portal password prompt");
+        let password = automation
+            .observe(b"Prepare to login to the target device, Please wait a second.\r\nPassword: ")
+            .expect("target password prompt");
+        assert_eq!(password.as_slice(), b"target-secret\r\n");
+    }
+
+    #[test]
+    fn declines_the_appliances_offer_to_keep_the_secret() {
+        // Some appliances ask whether they may keep the secret before they
+        // open the target session, and wait for an answer. Declining keeps the
+        // exchange moving and leaves no secret in the appliance's cache.
+        let mut automation = automation();
+
+        automation.observe(b"Login: ").expect("login prompt");
+        let password = automation
+            .observe(b"Password: ")
+            .expect("portal password prompt");
+        assert_eq!(password.as_slice(), b"appliance-secret\r\n");
+
+        let answer = automation
+            .observe(b"Remember password?[Y/n] ")
+            .expect("remember prompt");
+        assert_eq!(answer.as_slice(), b"n\r\n");
+
+        // The target device still asks for its own credential afterwards.
         let password = automation
             .observe(b"Prepare to login to the target device, Please wait a second.\r\nPassword: ")
             .expect("target password prompt");

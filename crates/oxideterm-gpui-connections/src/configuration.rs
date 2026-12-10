@@ -516,7 +516,7 @@ pub fn save_request_from_form_with_proxy_hop_prefix(
     id: Option<String>,
 ) -> anyhow::Result<SaveConnectionWithSftpPolicy> {
     validate_save_form_non_secret(form, proxy_hop_prefix)?;
-    let persist_password_draft = form.save_password;
+    let persist_password_draft = form.save_password || form_requires_saved_password(form);
     let mut request = save_request_from_draft(
         connection_draft_from_form_with_proxy_hop_prefix(
             form,
@@ -531,13 +531,26 @@ pub fn save_request_from_form_with_proxy_hop_prefix(
     Ok(request)
 }
 
+/// Whether the connection needs its password in the OS keychain.
+///
+/// A bastion appliance asks for the target account on its own terminal, so the
+/// target password is needed at connect time rather than only at launch. A
+/// connection that fronts a target through an appliance therefore keeps its
+/// password even when the form would otherwise leave it out.
+pub fn form_requires_saved_password(form: &NewConnectionForm) -> bool {
+    form.bastion_profile_id.is_some()
+        && form.bastion_mode != oxideterm_connections::BastionConnectionMode::Menu
+        && form.auth_tab == SshAuthTab::Password
+}
+
 pub fn save_request_from_form_with_existing_auth(
     form: &mut NewConnectionForm,
     id: Option<String>,
     existing_auth: Option<&SavedAuth>,
 ) -> anyhow::Result<SaveConnectionWithSftpPolicy> {
     validate_save_form_non_secret(form, &[])?;
-    let persist_password_draft = form.password_loaded && !form.password_from_store;
+    let persist_password_draft =
+        (form.password_loaded && !form.password_from_store) || form_requires_saved_password(form);
     let mut request = save_request_from_draft(
         connection_draft_from_form_with_proxy_hop_prefix(form, &mut [], persist_password_draft),
         id,
@@ -690,7 +703,9 @@ pub fn auth_draft_from_form(
         },
         password_keychain_id: form.saved_password_keychain_id.clone(),
         password_loaded: form.password_loaded && !form.password_from_store,
-        save_password: form.save_password,
+        // A bastion connection needs its password at connect time, so the
+        // store keeps it even when the form would not have asked for it.
+        save_password: form.save_password || form_requires_saved_password(form),
         key_path: form.key_path.clone(),
         managed_key_id: form.managed_key_id.clone(),
         cert_path: form.cert_path.clone(),
